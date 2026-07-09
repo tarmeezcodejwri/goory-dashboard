@@ -1,0 +1,255 @@
+'use client'
+
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { X } from 'lucide-react'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Form, FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useToast } from '@/hooks/use-toast'
+import type { Coupon } from '@/types'
+
+const couponSchema = z.object({
+  code: z.string().min(3, 'كود الكوبون مطلوب (3 أحرف على الأقل)'),
+  discountType: z.enum(['percentage', 'fixed']),
+  discountValue: z.number().min(1, 'القيمة يجب أن تكون أكبر من صفر'),
+  minOrderValue: z.number().min(0, 'الحد الأدنى للطلب يجب أن يكون صفراً أو أكثر'),
+  usageLimit: z.number().min(1, 'حد الاستخدام يجب أن يكون 1 على الأقل').optional(),
+  status: z.enum(['active', 'inactive', 'expired']),
+})
+
+import { CouponService } from '@/lib/api-services'
+
+type CouponFormData = z.infer<typeof couponSchema>
+
+interface CouponModalProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  initialData?: Partial<Coupon>
+  onSave?: () => void
+}
+
+export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponModalProps) {
+  const { toast } = useToast()
+  const [isLoading, setIsLoading] = useState(false)
+
+  const form = useForm<CouponFormData>({
+    resolver: zodResolver(couponSchema),
+    defaultValues: {
+      code: initialData?.code ?? '',
+      discountType: initialData?.discountType ?? 'percentage',
+      discountValue: initialData?.discountValue ?? 0,
+      minOrderValue: initialData?.minOrderValue ?? 0,
+      usageLimit: initialData?.usageLimit,
+      status: initialData?.status ?? 'active',
+    },
+  })
+
+  const onSubmit = async (data: CouponFormData) => {
+    setIsLoading(true)
+    try {
+      if (initialData?.id) {
+        await CouponService.update(initialData.id, data)
+        toast.success('تم تعديل الكوبون بنجاح')
+      } else {
+        await CouponService.create(data)
+        toast.success('تم إضافة الكوبون بنجاح')
+      }
+      onSave?.()
+      onOpenChange(false)
+      form.reset()
+    } catch (err: any) {
+      toast.error(err.message || 'حدث خطأ أثناء حفظ الكوبون')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className="p-0 overflow-hidden gap-0"
+        style={{
+          maxWidth: '480px',
+          borderRadius: '16px',
+          boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
+        }}
+        dir="rtl"
+      >
+        {/* Header */}
+        <div
+          className="flex items-center justify-between px-5 py-4 border-b"
+          style={{ borderColor: '#E2E4E9' }}
+        >
+          <button
+            onClick={() => onOpenChange(false)}
+            className="flex items-center justify-center w-7 h-7 rounded-md hover:bg-slate-100 transition-colors"
+          >
+            <X className="h-4 w-4" style={{ color: '#9CA3AF' }} />
+          </button>
+          <span className="text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
+            {initialData ? 'تعديل الكوبون' : 'إضافة كوبون'}
+          </span>
+        </div>
+
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)}>
+            <div className="px-5 py-5 space-y-4">
+              {/* Code */}
+              <FormField
+                control={form.control}
+                name="code"
+                render={({ field }) => (
+                  <FormItem>
+                    <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
+                      كود الكوبون
+                    </div>
+                    <FormControl>
+                      <Input
+                        placeholder="مثال: SAVE20"
+                        {...field}
+                        dir="ltr"
+                        className="h-10 text-[13px] text-left uppercase"
+                        style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {/* Discount type + value */}
+              <div className="grid grid-cols-2 gap-3">
+                <FormField
+                  control={form.control}
+                  name="discountType"
+                  render={({ field }) => (
+                    <FormItem>
+                      <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
+                        نوع الخصم
+                      </div>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger
+                            className="h-10 text-[13px]"
+                            style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent dir="rtl">
+                          <SelectItem value="percentage">نسبة مئوية %</SelectItem>
+                          <SelectItem value="fixed">مبلغ ثابت</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="discountValue"
+                  render={({ field }) => (
+                    <FormItem>
+                      <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
+                        القيمة
+                      </div>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          placeholder="0"
+                          {...field}
+                          onChange={(e) => field.onChange(Number(e.target.value))}
+                          className="h-10 text-[13px]"
+                          style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              {/* Min order + usage limit */}
+              <div className="grid grid-cols-2 gap-3">
+                <FormField
+                  control={form.control}
+                  name="minOrderValue"
+                  render={({ field }) => (
+                    <FormItem>
+                      <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
+                        الحد الأدنى للطلب
+                      </div>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          placeholder="0"
+                          {...field}
+                          onChange={(e) => field.onChange(Number(e.target.value))}
+                          className="h-10 text-[13px]"
+                          style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="usageLimit"
+                  render={({ field }) => (
+                    <FormItem>
+                      <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
+                        حد الاستخدام
+                      </div>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          placeholder="غير محدود"
+                          {...field}
+                          onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : undefined)}
+                          className="h-10 text-[13px]"
+                          style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div
+              className="flex items-center gap-2.5 px-5 py-4 border-t"
+              style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
+            >
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="flex-1 h-[38px] text-[13px] font-medium"
+                style={{ backgroundColor: '#1B2A8C', borderRadius: '8px', color: '#FFFFFF', border: 'none' }}
+              >
+                {isLoading ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                className="flex-1 h-[38px] text-[13px] font-medium"
+                style={{ borderColor: '#E2E4E9', color: '#374151', backgroundColor: '#FFFFFF', borderRadius: '8px' }}
+              >
+                إلغاء
+              </Button>
+            </div>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}

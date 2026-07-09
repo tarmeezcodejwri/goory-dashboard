@@ -1,0 +1,320 @@
+// ============================================================
+// Types — Arabic RTL E-Commerce Dashboard
+// ============================================================
+
+// ─── Product ─────────────────────────────────────────────────
+export type ProductStatus = 'active' | 'inactive'
+
+export interface Product {
+  id: string
+  name: string
+  description: string
+  price: number
+  compareAtPrice?: number
+  cost: number
+  sku: string
+  stock: number
+  lowStockThreshold: number
+  categoryId: string
+  categoryName: string
+  image: string
+  images: string[]
+  status: ProductStatus
+  isFeatured: boolean
+  tags: string[]
+  weight?: number
+  createdAt: Date
+  updatedAt: Date
+   siteEnabled?: boolean  // جديد
+  appEnabled?: boolean   // جديد
+  iconType?: 'phone' | 'file'  // جديد
+}
+
+// ─── Order ───────────────────────────────────────────────────
+export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled'
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded'
+
+export interface OrderItem {
+  id: string
+  productId: string
+  productName: string
+  quantity: number
+  price: number
+  total: number
+}
+
+export interface Order {
+  id: string
+  orderNumber: string
+  customerName: string
+  customerId: string
+  items: OrderItem[]
+  subtotal: number
+  tax: number
+  shippingCost: number
+  discount: number
+  total: number
+  status: OrderStatus
+  paymentStatus: PaymentStatus
+  paymentMethod: string
+  shippingAddress: string
+  notes?: string
+  trackingNumber?: string
+  itemsCount: number
+  date: Date
+  createdAt: Date
+  updatedAt: Date
+}
+
+// ─── Customer ────────────────────────────────────────────────
+export type CustomerStatus = 'active' | 'inactive' | 'blocked'
+
+export interface Address {
+  id: string
+  label: string
+  street: string
+  city: string
+  state: string
+  country: string
+  postalCode: string
+  isDefault: boolean
+}
+
+export interface Customer {
+  id: string
+  name: string
+  email: string
+  phone: string
+  avatar?: string
+  addresses: Address[]
+  ordersCount: number
+  totalSpent: number
+  averageOrderValue: number
+  lastOrderDate?: Date
+  status: CustomerStatus
+  notes?: string
+  tags: string[]
+  createdAt: Date
+  updatedAt: Date
+}
+
+// ─── Coupon ──────────────────────────────────────────────────
+export type CouponDiscountType = 'percentage' | 'fixed'
+export type CouponStatus = 'active' | 'inactive' | 'expired'
+
+export interface Coupon {
+  id: string
+  code: string
+  description?: string
+  discountType: CouponDiscountType
+  discountValue: number
+  minOrderValue: number
+  maxDiscountValue?: number
+  usageLimit?: number
+  usageCount: number
+  validFrom: Date
+  validUntil: Date
+  status: CouponStatus
+  createdAt: Date
+  updatedAt: Date
+}
+
+// ─── Review ──────────────────────────────────────────────────
+export type ReviewStatus = 'pending' | 'approved' | 'rejected'
+
+export interface ReviewReply {
+  id: string
+  text: string
+  repliedBy: string
+  repliedAt: Date
+}
+
+export interface Review {
+  id: string
+  productId: string
+  productName: string
+  productImage: string
+  customerId: string
+  customerName: string
+  rating: number
+  title: string
+  comment: string
+  isVerifiedPurchase: boolean
+  helpful: number
+  notHelpful: number
+  reply?: ReviewReply
+  status: ReviewStatus
+  createdAt: Date
+  updatedAt: Date
+}
+
+// ─── Category ────────────────────────────────────────────────
+export interface Category {
+  id: string
+  name: string
+  description: string
+  image: string
+  order: number
+  productsCount: number
+  createdAt: Date
+}
+
+// ─── Invoice ─────────────────────────────────────────────────
+export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'overdue' | 'cancelled'
+
+export interface InvoiceItem {
+  id: string
+  description: string
+  quantity: number
+  unitPrice: number
+  total: number
+}
+
+export interface Invoice {
+  id: string
+  invoiceNumber: string
+  orderId: string
+  orderNumber: string
+  customerName: string
+  customerId: string
+  items: InvoiceItem[]
+  subtotal: number
+  taxRate: number
+  taxAmount: number
+  discount: number
+  total: number
+  status: InvoiceStatus
+  dueDate: Date
+  paidAt?: Date
+  notes?: string
+  createdAt: Date
+  updatedAt: Date
+}
+
+// ─── Term ────────────────────────────────────────────────────
+export interface Term {
+  id: string
+  key: string
+  value: string
+  category: string
+  visible: boolean
+  createdAt: Date
+  updatedAt: Date
+}
+
+// ─── Brand ───────────────────────────────────────────────────
+export interface Brand {
+  id: string
+  name: string
+  description?: string
+  logo?: string
+  status: 'active' | 'inactive'
+  createdAt: Date
+  updatedAt: Date
+}
+
+// ─── Settings ────────────────────────────────────────────────
+export interface PaymentMethod {
+  id: string
+  name: string
+  type: string
+  details: string
+  status: 'active' | 'inactive'
+}
+
+export interface ShippingZone {
+  id: string
+  name: string
+  price: number
+  estimatedDays: number
+  status: 'active' | 'inactive'
+}
+
+export interface SidebarMenuItem {
+  href: string
+  label: string
+  icon: string
+  visible: boolean
+}
+
+export interface SystemSettings {
+  language: string
+  currency: string
+  notifications: boolean
+  maintenanceMode: boolean
+}
+
+// ─── Banner ──────────────────────────────────────────────────
+export interface Banner {
+  id: string
+  title: string
+  image: string
+  link: string
+  order: number
+  status: 'active' | 'inactive'
+  createdAt: Date
+  updatedAt: Date
+}
+
+// ─── Page Content ────────────────────────────────────────────
+export interface PageContent {
+  id: string
+  title: string
+  subtitle: string
+  slug: string
+  content: string
+  visible: boolean
+  status: 'published' | 'draft'
+  updatedAt: Date
+}
+
+// ─── Chart Data ──────────────────────────────────────────────
+export interface ChartData {
+  name: string
+  value: number
+}
+
+export interface ReportCard {
+  title: string
+  value: number
+  change: number
+  icon: string
+  type: 'revenue' | 'expenses' | 'profit' | 'orders'
+}
+
+// ─── Abandoned Cart ──────────────────────────────────────────
+export interface AbandonedCart {
+  id: string
+  customerId: string
+  customerName: string
+  customerPhone: string
+  productName: string
+  productPrice: number
+  abandonedAt: Date
+  createdAt: Date
+}
+
+// ─── Notification ─────────────────────────────────────────────
+export type NotificationType = 'email' | 'push' | 'sms'
+export type NotificationStatus = 'active' | 'paused'
+
+export interface Notification {
+  id: string
+  title: string
+  message: string
+  type: NotificationType
+  status: NotificationStatus
+  scheduledAt?: Date
+  createdAt: Date
+  updatedAt: Date
+}
+
+// ─── Modal Props ─────────────────────────────────────────────
+export interface ModalProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+export interface ModalWithInitialData<T> extends ModalProps {
+  initialData?: Partial<T>
+}

@@ -1,65 +1,131 @@
-import Image from "next/image";
+'use client'
+import { useState, useEffect } from 'react'
+import { TrendingUp, ShoppingCart, Users, DollarSign, Loader2 } from 'lucide-react'
+import { DashboardShell } from '@/components/layout/dashboard-shell'
+import { PageHeader } from '@/components/layout/page-header'
+import { StatCard } from '@/components/dashboard/stat-card'
+import { SalesChart } from '@/components/dashboard/sales-chart'
+import { RecentOrders } from '@/components/dashboard/recent-orders'
+import { LowStockAlerts } from '@/components/dashboard/low-stock-alerts'
+import { DashboardService } from '@/lib/api-services'
+import type { Order, Product } from '@/types'
+import { useToast } from '@/hooks/use-toast'
 
-export default function Home() {
+export default function DashboardPage() {
+  const { toast } = useToast()
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [stats, setStats] = useState({
+    conversionRate: '0%',
+    conversionRateChange: 0,
+    newCustomers: '0',
+    newCustomersChange: 0,
+    totalOrders: '0',
+    totalOrdersChange: 0,
+    totalSales: '0 ر.س',
+    totalSalesChange: 0,
+    recentOrders: [] as Order[],
+    lowStockAlerts: [] as Product[],
+  })
+
+  useEffect(() => {
+    async function loadStats() {
+      try {
+        const res = await DashboardService.getStats()
+        if (res.success && res.data) {
+          const d = res.data
+          setStats({
+            conversionRate: d.conversionRate !== undefined ? `${d.conversionRate}%` : '0%',
+            conversionRateChange: d.conversionRateChange ?? 0,
+            newCustomers: d.newCustomers !== undefined ? String(d.newCustomers) : '0',
+            newCustomersChange: d.newCustomersChange ?? 0,
+            totalOrders: d.totalOrders !== undefined ? String(d.totalOrders) : '0',
+            totalOrdersChange: d.totalOrdersChange ?? 0,
+            totalSales: d.totalSales !== undefined ? `${d.totalSales} ر.س` : '0 ر.س',
+            totalSalesChange: d.totalSalesChange ?? 0,
+            recentOrders: d.recentOrders ?? [],
+            lowStockAlerts: d.lowStockAlerts ?? [],
+          })
+        } else {
+          toast.error('حدث خطأ أثناء تحميل بيانات لوحة التحكم', res.message || 'فشل الاتصال بالخادم')
+        }
+      } catch (err: any) {
+        toast.error('فشل تحميل إحصائيات لوحة التحكم', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
+      } finally {
+        setIsLoading(false)
+      }
+    }
+    loadStats()
+  }, [toast])
+
+  if (isLoading) {
+    return (
+      <DashboardShell>
+        <div className="flex h-[60vh] items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-[#1B2A8C]" />
+        </div>
+      </DashboardShell>
+    )
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <DashboardShell>
+      <div className="space-y-6">
+        <PageHeader
+          title="لوحة التحكم"
+          description="نظرة عامة على أداء المتجر"
+          breadcrumb="الرئيسية / لوحة التحكم"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+          <StatCard
+            title="معدل التحويل"
+            value={stats.conversionRate}
+            change={stats.conversionRateChange}
+            changeLabel="مقارنة بالشهر الماضي"
+            icon={TrendingUp}
+            iconColor="text-rose-600"
+            iconBg="bg-rose-50"
+          />
+          <StatCard
+            title="عملاء جدد"
+            value={stats.newCustomers}
+            change={stats.newCustomersChange}
+            changeLabel="مقارنة بالشهر الماضي"
+            icon={Users}
+            iconColor="text-emerald-600"
+            iconBg="bg-emerald-50"
+          />
+          <StatCard
+            title="إجمالي الطلبات"
+            value={stats.totalOrders}
+            change={stats.totalOrdersChange}
+            changeLabel="مقارنة بالشهر الماضي"
+            icon={ShoppingCart}
+            iconColor="text-blue-600"
+            iconBg="bg-blue-50"
+          />
+          <StatCard
+            title="إجمالي المبيعات"
+            value={stats.totalSales}
+            change={stats.totalSalesChange}
+            changeLabel="مقارنة بالشهر الماضي"
+            icon={DollarSign}
+            iconColor="text-purple-600"
+            iconBg="bg-purple-50"
+          />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        <SalesChart />
+
+        <div className="grid gap-6 xl:grid-cols-[1.8fr_1fr]">
+          <RecentOrders
+            orders={stats.recentOrders}
+            onView={(order) => setSelectedOrder(order)}
+          />
+          <LowStockAlerts products={stats.lowStockAlerts} />
         </div>
-      </main>
-    </div>
-  );
+      </div>
+    </DashboardShell>
+  )
 }
