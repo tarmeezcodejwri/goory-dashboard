@@ -1,14 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { SIDEBAR_SECTIONS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
-import { X, ChevronLeft } from 'lucide-react'
+import { X, ChevronLeft, LogOut } from 'lucide-react'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useAuthStore } from '@/store/auth-store'
 
 interface SidebarProps {
   collapsed: boolean
@@ -19,11 +20,18 @@ interface SidebarProps {
 
 export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose }: SidebarProps) {
   const pathname = usePathname()
+  const router = useRouter()
+  const logout = useAuthStore((state) => state.logout)
+
+  const handleLogout = async () => {
+    await logout()
+    router.push('/login')
+  }
 
   const navContent = (isMobile = false) => (
     <div className="flex h-full flex-col">
       {/* Logo */}
-      <div className="flex items-center justify-between px-4 border-b border-slate-200" style={{ height: '56px' }}>
+      <div className="flex items-center justify-between px-4 border-b border-slate-200 shrink-0" style={{ height: '56px' }}>
         {!isMobile && collapsed ? (
           <div className="flex items-center justify-center w-full">
             <img src="/logo.png" alt="الجورى" className="h-7 w-7 object-contain" />
@@ -32,7 +40,8 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
           <div className="flex items-center gap-2">
             <img src="/logo.png" alt="الجورى للاتصالات" className="h-8 w-8 object-contain" />
             <div className="flex flex-col">
-              <span className="text-base font-semi-bold text-primary leading-tight" >الجورى للاتصالات</span>
+              <span className="text-sm font-semibold text-primary leading-tight">الجورى للاتصالات</span>
+              <span className="text-[10px] text-slate-400">لوحة التحكم</span>
             </div>
           </div>
         )}
@@ -42,7 +51,7 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
           </Button>
         )}
         {!isMobile && (
-          <Button variant="ghost" size="icon" onClick={onToggleCollapse} className="h-8 w-8">
+          <Button variant="ghost" size="icon" onClick={onToggleCollapse} className="h-8 w-8 shrink-0">
             <ChevronLeft className={cn("h-4 w-4 transition-transform", collapsed && "rotate-180")} />
           </Button>
         )}
@@ -55,7 +64,7 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
             <div key={sIdx} className={sIdx > 0 ? 'mt-4' : ''}>
               {/* Section header */}
               {section.title && (isMobile || !collapsed) && (
-                <p className="px-3 mb-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                <p className="px-3 mb-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
                   {section.title}
                 </p>
               )}
@@ -74,15 +83,15 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
                       href={link.href}
                       onClick={isMobile ? onMobileClose : undefined}
                       className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors relative",
+                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150 relative",
                         isActive
-                          ? "bg-slate-100 text-primary-800"
+                          ? "bg-[#EEF0F8] text-[#1B2A8C] shadow-sm"
                           : "text-slate-600 hover:bg-slate-50 hover:text-slate-900",
                         collapsed && !isMobile && "justify-center px-2"
                       )}
                     >
-                      <Icon className={cn("h-5 w-5 shrink-0", isActive && "text-primary-800")} />
-                      {(isMobile || !collapsed) && <span className="flex-1">{link.label}</span>}
+                      <Icon className={cn("h-[18px] w-[18px] shrink-0", isActive && "text-[#1B2A8C]")} />
+                      {(isMobile || !collapsed) && <span className="flex-1 truncate">{link.label}</span>}
                       {/* Badge */}
                       {link.badge && (isMobile || !collapsed) && (
                         <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-white">
@@ -118,12 +127,39 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
         </nav>
       </ScrollArea>
 
-      {/* Footer */}
-      {(isMobile || !collapsed) && (
-        <div className="border-t border-slate-200 p-4">
-          <p className="text-xs text-slate-400 text-center">© 2026 الجورى للاتصالات</p>
-        </div>
-      )}
+      {/* Sidebar Footer with Logout */}
+      <div className={cn(
+        "border-t border-slate-200 shrink-0",
+        collapsed && !isMobile ? "p-2" : "p-3"
+      )}>
+        {collapsed && !isMobile ? (
+          /* Collapsed: just icon */
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  onClick={handleLogout}
+                  className="flex w-full items-center justify-center rounded-lg p-2.5 text-sm text-slate-500 hover:bg-red-50 hover:text-red-600 transition-all duration-150"
+                />
+              }
+            >
+              <LogOut className="h-[18px] w-[18px]" />
+            </TooltipTrigger>
+            <TooltipContent side="left" className="font-medium">
+              تسجيل الخروج
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          /* Expanded: full logout button */
+          <button
+            onClick={handleLogout}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 transition-all duration-150 group"
+          >
+            <LogOut className="h-[18px] w-[18px] shrink-0 group-hover:text-red-500 transition-colors" />
+            <span className="flex-1 text-right">تسجيل الخروج</span>
+          </button>
+        )}
+      </div>
     </div>
   )
 
@@ -132,8 +168,8 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          "fixed top-0 right-0 z-30 h-screen bg-white border-l border-slate-200 transition-all duration-300 hidden lg:block",
-          collapsed ? "w-[70px]" : "w-[280px]"
+          "fixed top-0 right-0 z-30 h-screen bg-white border-l border-slate-200 transition-all duration-300 hidden lg:flex lg:flex-col",
+          collapsed ? "w-[70px]" : "w-[260px]"
         )}
       >
         {navContent(false)}

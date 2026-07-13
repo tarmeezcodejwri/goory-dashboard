@@ -1,4 +1,17 @@
 import { apiRequest, ApiResponseEnvelope } from './api-client';
+import {
+  mapProduct,
+  mapOrder,
+  mapCustomer,
+  mapCategory,
+  mapBrand,
+  mapReview,
+  mapCoupon,
+  mapBanner,
+  mapNotification,
+  mapDashboardStats,
+  type DashboardStats,
+} from './api-mappers';
 import type {
   Product,
   Order,
@@ -7,10 +20,7 @@ import type {
   Review,
   Category,
   Term,
-  PaymentMethod,
-  ShippingZone,
   Invoice,
-  SystemSettings,
   Banner,
   PageContent,
   Notification,
@@ -22,45 +32,41 @@ import type {
 // ─────────────────────────────────────────────────────────────────────────────
 export const ProductService = {
   async getAll(): Promise<ApiResponseEnvelope<Product[]>> {
-    return apiRequest<Product[]>('/products');
+    const res = await apiRequest<unknown[]>('/products');
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapProduct) : [],
+    };
   },
 
   async getById(id: string): Promise<ApiResponseEnvelope<Product>> {
-    return apiRequest<Product>(`/products/${id}`);
+    const res = await apiRequest<unknown>(`/products/${id}`);
+    return { ...res, data: res.data ? mapProduct(res.data) : undefined };
   },
 
-  async create(payload: Partial<Product>): Promise<ApiResponseEnvelope<Product>> {
-    const apiPayload = {
-      ...payload,
-      nameAr: payload.name,
-      nameEn: payload.name,
-      descriptionAr: payload.description,
-      descriptionEn: payload.description,
-    };
-    return apiRequest<Product>('/products', {
+  /**
+   * Create a product.
+   * The api-client automatically converts camelCase keys → snake_case.
+   * Expected backend fields: name_ar, name_en, base_price, quantity, description, sku, etc.
+   */
+  async create(payload: Partial<Product> | FormData): Promise<ApiResponseEnvelope<Product>> {
+    const res = await apiRequest<unknown>('/products', {
       method: 'POST',
-      body: JSON.stringify(apiPayload),
+      body: payload instanceof FormData ? payload : JSON.stringify(payload),
     });
+    return { ...res, data: res.data ? mapProduct(res.data) : undefined };
   },
 
-  async update(id: string, payload: Partial<Product>): Promise<ApiResponseEnvelope<Product>> {
-    const apiPayload = {
-      ...payload,
-      nameAr: payload.name,
-      nameEn: payload.name,
-      descriptionAr: payload.description,
-      descriptionEn: payload.description,
-    };
-    return apiRequest<Product>(`/products/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(apiPayload),
+  async update(id: string, payload: Partial<Product> | FormData): Promise<ApiResponseEnvelope<Product>> {
+    const res = await apiRequest<unknown>(`/products/${id}`, {
+      method: payload instanceof FormData ? 'POST' : 'PUT',
+      body: payload instanceof FormData ? payload : JSON.stringify(payload),
     });
+    return { ...res, data: res.data ? mapProduct(res.data) : undefined };
   },
 
   async delete(id: string): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>(`/products/${id}`, {
-      method: 'DELETE',
-    });
+    return apiRequest<void>(`/products/${id}`, { method: 'DELETE' });
   },
 };
 
@@ -68,19 +74,63 @@ export const ProductService = {
 // 2. ORDER SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const OrderService = {
-  async getAll(): Promise<ApiResponseEnvelope<Order[]>> {
-    return apiRequest<Order[]>('/orders');
+  async getAll(params?: {
+    status?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    perPage?: number;
+  }): Promise<ApiResponseEnvelope<Order[]>> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.dateFrom) query.set('date_from', params.dateFrom);
+    if (params?.dateTo) query.set('date_to', params.dateTo);
+    if (params?.perPage) query.set('per_page', String(params.perPage));
+    const qs = query.toString();
+    const res = await apiRequest<unknown[]>(qs ? `/orders?${qs}` : '/orders');
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapOrder) : [],
+    };
   },
 
   async getById(id: string): Promise<ApiResponseEnvelope<Order>> {
-    return apiRequest<Order>(`/orders/${id}`);
+    const res = await apiRequest<unknown>(`/orders/${id}`);
+    return { ...res, data: res.data ? mapOrder(res.data) : undefined };
   },
 
-  async updateStatus(id: string, status: string): Promise<ApiResponseEnvelope<Order>> {
-    return apiRequest<Order>(`/orders/${id}/status`, {
+  /**
+   * Update order status.
+   * @param cancellationReason — required by backend when status = 'cancelled'
+   */
+  async updateStatus(
+    id: string,
+    status: string,
+    cancellationReason?: string
+  ): Promise<ApiResponseEnvelope<Order>> {
+    const body: Record<string, unknown> = { status };
+    if (cancellationReason) {
+      body.cancellationReason = cancellationReason;
+    }
+    const res = await apiRequest<unknown>(`/orders/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(body),
     });
+    return { ...res, data: res.data ? mapOrder(res.data) : undefined };
+  },
+
+  /**
+   * Update payment status.
+   * PATCH /orders/{id}/payment-status
+   */
+  async updatePaymentStatus(
+    id: string,
+    paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded'
+  ): Promise<ApiResponseEnvelope<Order>> {
+    const res = await apiRequest<unknown>(`/orders/${id}/payment-status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ paymentStatus }),
+    });
+    return { ...res, data: res.data ? mapOrder(res.data) : undefined };
   },
 };
 
@@ -88,29 +138,58 @@ export const OrderService = {
 // 3. CLIENT/CUSTOMER SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const ClientService = {
-  async getAll(): Promise<ApiResponseEnvelope<Customer[]>> {
-    return apiRequest<Customer[]>('/clients');
+  async getAll(perPage?: number): Promise<ApiResponseEnvelope<Customer[]>> {
+    const qs = perPage ? `?per_page=${perPage}` : '';
+    const res = await apiRequest<unknown[]>(`/clients${qs}`);
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapCustomer) : [],
+    };
   },
 
   async getById(id: string): Promise<ApiResponseEnvelope<Customer>> {
-    return apiRequest<Customer>(`/clients/${id}`);
+    const res = await apiRequest<unknown>(`/clients/${id}`);
+    return { ...res, data: res.data ? mapCustomer(res.data) : undefined };
   },
 
-  async update(id: string, payload: Partial<Customer>): Promise<ApiResponseEnvelope<Customer>> {
-    return apiRequest<Customer>(`/clients/${id}`, {
+  async update(
+    id: string,
+    payload: Partial<Customer>
+  ): Promise<ApiResponseEnvelope<Customer>> {
+    const res = await apiRequest<unknown>(`/clients/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
+    return { ...res, data: res.data ? mapCustomer(res.data) : undefined };
   },
 
   async toggleActive(id: string): Promise<ApiResponseEnvelope<Customer>> {
-    return apiRequest<Customer>(`/clients/${id}/toggle-active`, {
+    const res = await apiRequest<unknown>(`/clients/${id}/toggle-active`, {
       method: 'PATCH',
     });
+    return { ...res, data: res.data ? mapCustomer(res.data) : undefined };
   },
 
+  /**
+   * Fetch a client's order history.
+   * GET /clients/{id}/orders
+   */
+  async getClientOrders(clientId: string): Promise<ApiResponseEnvelope<Order[]>> {
+    const res = await apiRequest<unknown[]>(`/clients/${clientId}/orders`);
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapOrder) : [],
+    };
+  },
+
+  /**
+   * ⚠️ NOTE: GET /clients/abandoned-carts does NOT exist on backend.
+   * This stub throws a clear error so the UI can handle it gracefully.
+   */
   async getAbandonedCarts(): Promise<ApiResponseEnvelope<any[]>> {
-    return apiRequest<any[]>('/clients/abandoned-carts');
+    throw new Error(
+      'نقطة نهاية السلات المتروكة غير متوفرة في الخادم حالياً. يرجى التواصل مع الفريق التقني.'
+    );
   },
 
   async manualWalletTransaction(
@@ -129,27 +208,47 @@ export const ClientService = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const CouponService = {
   async getAll(): Promise<ApiResponseEnvelope<Coupon[]>> {
-    return apiRequest<Coupon[]>('/discount-codes');
+    const res = await apiRequest<unknown[]>('/discount-codes');
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapCoupon) : [],
+    };
   },
 
   async create(payload: Partial<Coupon>): Promise<ApiResponseEnvelope<Coupon>> {
-    return apiRequest<Coupon>('/discount-codes', {
+    const apiPayload = {
+      code: payload.code,
+      type: payload.discountType === 'fixed' ? 'amount' : 'percentage',
+      value: payload.discountValue,
+      minOrderAmount: payload.minOrderValue,
+      usageLimit: payload.usageLimit,
+      isActive: payload.status !== 'inactive',
+    };
+    const res = await apiRequest<unknown>('/discount-codes', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(apiPayload),
     });
+    return { ...res, data: res.data ? mapCoupon(res.data) : undefined };
   },
 
   async update(id: string, payload: Partial<Coupon>): Promise<ApiResponseEnvelope<Coupon>> {
-    return apiRequest<Coupon>(`/discount-codes/${id}`, {
+    const apiPayload = {
+      code: payload.code,
+      type: payload.discountType === 'fixed' ? 'amount' : 'percentage',
+      value: payload.discountValue,
+      minOrderAmount: payload.minOrderValue,
+      usageLimit: payload.usageLimit,
+      isActive: payload.status !== 'inactive',
+    };
+    const res = await apiRequest<unknown>(`/discount-codes/${id}`, {
       method: 'PUT',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(apiPayload),
     });
+    return { ...res, data: res.data ? mapCoupon(res.data) : undefined };
   },
 
   async delete(id: string): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>(`/discount-codes/${id}`, {
-      method: 'DELETE',
-    });
+    return apiRequest<void>(`/discount-codes/${id}`, { method: 'DELETE' });
   },
 };
 
@@ -157,21 +256,55 @@ export const CouponService = {
 // 5. REVIEW SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const ReviewService = {
-  async getAll(): Promise<ApiResponseEnvelope<Review[]>> {
-    return apiRequest<Review[]>('/reviews');
+  async getAll(params?: {
+    status?: 'pending' | 'approved' | 'rejected';
+    perPage?: number;
+  }): Promise<ApiResponseEnvelope<Review[]>> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.perPage) query.set('per_page', String(params.perPage));
+    const qs = query.toString();
+    const res = await apiRequest<unknown[]>(qs ? `/reviews?${qs}` : '/reviews');
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapReview) : [],
+    };
   },
 
+  /**
+   * ✅ FIX: Backend expects { content } not { reply }
+   * POST /reviews/{id}/reply
+   */
   async reply(reviewId: string, replyText: string): Promise<ApiResponseEnvelope<void>> {
     return apiRequest<void>(`/reviews/${reviewId}/reply`, {
       method: 'POST',
-      body: JSON.stringify({ reply: replyText }),
+      body: JSON.stringify({ content: replyText }), // ✅ was: { reply: replyText }
     });
   },
 
-  async delete(reviewId: string): Promise<ApiResponseEnvelope<void>> {
+  /**
+   * Approve or reject a review.
+   * PUT /reviews/{id}
+   */
+  async update(
+    reviewId: string,
+    status: 'approved' | 'rejected'
+  ): Promise<ApiResponseEnvelope<void>> {
     return apiRequest<void>(`/reviews/${reviewId}`, {
-      method: 'DELETE',
+      method: 'PUT',
+      body: JSON.stringify({ status }),
     });
+  },
+
+  /**
+   * ❌ DELETE /reviews/{id} does NOT exist on backend.
+   * Backend only supports: index, show, update (no destroy).
+   * This throws a clear error so the UI can handle gracefully.
+   */
+  async delete(_reviewId: string): Promise<ApiResponseEnvelope<void>> {
+    throw new Error(
+      'حذف التقييمات غير مدعوم في الخادم حالياً. يمكنك رفض التقييم بدلاً من حذفه.'
+    );
   },
 };
 
@@ -180,41 +313,69 @@ export const ReviewService = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const CategoryService = {
   async getAll(): Promise<ApiResponseEnvelope<Category[]>> {
-    return apiRequest<Category[]>('/categories');
+    const res = await apiRequest<unknown[]>('/categories');
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapCategory) : [],
+    };
   },
 
-  async create(payload: Partial<Category>): Promise<ApiResponseEnvelope<Category>> {
-    const apiPayload = {
-      ...payload,
-      nameAr: payload.name,
-      nameEn: payload.name,
-      descriptionAr: payload.description,
-      descriptionEn: payload.description,
-    };
-    return apiRequest<Category>('/categories', {
+  async create(payload: FormData | Partial<Category>): Promise<ApiResponseEnvelope<Category>> {
+    let body: any;
+    let headers: any = {};
+    if (payload instanceof FormData) {
+      body = payload;
+    } else {
+      body = JSON.stringify({
+        ...payload,
+        nameAr: payload.name,
+        nameEn: payload.name,
+        descriptionAr: payload.description,
+        descriptionEn: payload.description,
+      });
+    }
+    const res = await apiRequest<unknown>('/categories', {
       method: 'POST',
-      body: JSON.stringify(apiPayload),
+      body,
+      headers,
     });
+    return { ...res, data: res.data ? mapCategory(res.data) : undefined };
   },
 
-  async update(id: string, payload: Partial<Category>): Promise<ApiResponseEnvelope<Category>> {
-    const apiPayload = {
-      ...payload,
-      nameAr: payload.name,
-      nameEn: payload.name,
-      descriptionAr: payload.description,
-      descriptionEn: payload.description,
-    };
-    return apiRequest<Category>(`/categories/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(apiPayload),
-    });
+  async update(id: string, payload: FormData | Partial<Category>): Promise<ApiResponseEnvelope<Category>> {
+    let body: any;
+    let headers: any = {};
+    if (payload instanceof FormData) {
+      body = payload;
+      // PUT requests with file upload inside FormData often need POST with _method=PUT in Laravel
+      if (!payload.has('_method')) {
+        payload.append('_method', 'PUT');
+      }
+      const res = await apiRequest<unknown>(`/categories/${id}`, {
+        method: 'POST',
+        body,
+        headers,
+      });
+      return { ...res, data: res.data ? mapCategory(res.data) : undefined };
+    } else {
+      body = JSON.stringify({
+        ...payload,
+        nameAr: payload.name,
+        nameEn: payload.name,
+        descriptionAr: payload.description,
+        descriptionEn: payload.description,
+      });
+      const res = await apiRequest<unknown>(`/categories/${id}`, {
+        method: 'PUT',
+        body,
+        headers,
+      });
+      return { ...res, data: res.data ? mapCategory(res.data) : undefined };
+    }
   },
 
   async delete(id: string): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>(`/categories/${id}`, {
-      method: 'DELETE',
-    });
+    return apiRequest<void>(`/categories/${id}`, { method: 'DELETE' });
   },
 };
 
@@ -223,7 +384,11 @@ export const CategoryService = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const BrandService = {
   async getAll(): Promise<ApiResponseEnvelope<Brand[]>> {
-    return apiRequest<Brand[]>('/brands');
+    const res = await apiRequest<unknown[]>('/brands');
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapBrand) : [],
+    };
   },
 
   async create(payload: Partial<Brand>): Promise<ApiResponseEnvelope<Brand>> {
@@ -234,10 +399,11 @@ export const BrandService = {
       descriptionAr: payload.description,
       descriptionEn: payload.description,
     };
-    return apiRequest<Brand>('/brands', {
+    const res = await apiRequest<unknown>('/brands', {
       method: 'POST',
       body: JSON.stringify(apiPayload),
     });
+    return { ...res, data: res.data ? mapBrand(res.data) : undefined };
   },
 
   async update(id: string, payload: Partial<Brand>): Promise<ApiResponseEnvelope<Brand>> {
@@ -248,126 +414,149 @@ export const BrandService = {
       descriptionAr: payload.description,
       descriptionEn: payload.description,
     };
-    return apiRequest<Brand>(`/brands/${id}`, {
+    const res = await apiRequest<unknown>(`/brands/${id}`, {
       method: 'PUT',
       body: JSON.stringify(apiPayload),
     });
+    return { ...res, data: res.data ? mapBrand(res.data) : undefined };
   },
 
   async delete(id: string): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>(`/brands/${id}`, {
-      method: 'DELETE',
-    });
+    return apiRequest<void>(`/brands/${id}`, { method: 'DELETE' });
   },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 8. SETTINGS SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
+//
+// ⚠️  IMPORTANT: The backend has NO unified GET/PUT /settings endpoint.
+// There are 4 separate GET + PUT endpoints:
+//   GET/PUT /settings/wallet
+//   GET/PUT /settings/tax
+//   GET/PUT /settings/store-brand
+//   GET/PUT /settings/oto
+//
+// ⚠️  IMPORTANT: There are NO /settings/payment-methods or /settings/shipping-zones
+// endpoints — payment methods are seeded by the backend, shipping zones are not
+// implemented. Those CRUD functions have been removed.
+//
 export const SettingsService = {
-  async getSystemSettings(): Promise<ApiResponseEnvelope<any>> {
-    return apiRequest<any>('/settings');
+  // ── Wallet ──────────────────────────────────────────────────
+  /** GET /settings/wallet → { balance: float, is_active: boolean } */
+  async getWalletSettings(): Promise<ApiResponseEnvelope<{ balance: number; isActive: boolean }>> {
+    return apiRequest<{ balance: number; isActive: boolean }>('/settings/wallet');
   },
 
-  async getSettings(): Promise<
-    ApiResponseEnvelope<{
-      taxSettings: { taxRate: number };
-      walletSettings: { isActive: boolean };
-      paymentMethods: PaymentMethod[];
-      shippingZones: ShippingZone[];
-    }>
-  > {
-    return apiRequest<any>('/settings');
-  },
-
-  async updateTax(taxRate: number): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>('/settings/tax', {
+  /**
+   * ✅ FIX: Backend requires PUT (not PATCH) + body { is_active: boolean }
+   * PUT /settings/wallet
+   */
+  async updateWallet(isActive: boolean): Promise<ApiResponseEnvelope<void>> {
+    return apiRequest<void>('/settings/wallet', {
       method: 'PUT',
-      body: JSON.stringify({ tax_rate: taxRate }),
+      body: JSON.stringify({ isActive }), // api-client converts → is_active
     });
   },
 
-  async updateStoreBrand(payload: any): Promise<ApiResponseEnvelope<void>> {
+  // ── Tax ─────────────────────────────────────────────────────
+  /** GET /settings/tax */
+  async getTaxSettings(): Promise<
+    ApiResponseEnvelope<{
+      taxNumber: string | null;
+      showInOrders: boolean;
+      percentage: number;
+    }>
+  > {
+    return apiRequest<{
+      taxNumber: string | null;
+      showInOrders: boolean;
+      percentage: number;
+    }>('/settings/tax');
+  },
+
+  /**
+   * ✅ FIX: Backend expects { tax_number, show_in_orders, percentage }
+   * Old code sent { tax_rate } → 422 every time
+   * PUT /settings/tax
+   */
+  async updateTax(payload: {
+    taxNumber?: string | null;
+    showInOrders: boolean;
+    percentage: number;
+  }): Promise<ApiResponseEnvelope<void>> {
+    return apiRequest<void>('/settings/tax', {
+      method: 'PUT',
+      body: JSON.stringify(payload), // api-client converts camelCase → snake_case
+    });
+  },
+
+  // ── Store Brand ─────────────────────────────────────────────
+  /** GET /settings/store-brand */
+  async getStoreBrandSettings(): Promise<
+    ApiResponseEnvelope<{
+      name: string;
+      logo: string | null;
+      metaDescription: string | null;
+      email: string | null;
+      phone: string | null;
+    }>
+  > {
+    return apiRequest<{
+      name: string;
+      logo: string | null;
+      metaDescription: string | null;
+      email: string | null;
+      phone: string | null;
+    }>('/settings/store-brand');
+  },
+
+  /**
+   * PUT /settings/store-brand
+   * ⚠️ Use FormData if uploading a logo file (set body to FormData, not JSON)
+   */
+  async updateStoreBrand(payload: {
+    name?: string;
+    logo?: File | null;
+    metaDescription?: string | null;
+    email?: string | null;
+    phone?: string | null;
+  }): Promise<ApiResponseEnvelope<void>> {
+    // If logo is a File, use multipart/form-data
+    if (payload.logo instanceof File) {
+      const form = new FormData();
+      if (payload.name) form.append('name', payload.name);
+      form.append('logo', payload.logo);
+      if (payload.metaDescription) form.append('meta_description', payload.metaDescription);
+      if (payload.email) form.append('email', payload.email);
+      if (payload.phone) form.append('phone', payload.phone);
+      return apiRequest<void>('/settings/store-brand', {
+        method: 'PUT',
+        body: form,
+      });
+    }
     return apiRequest<void>('/settings/store-brand', {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
   },
 
-  async updateOto(payload: any): Promise<ApiResponseEnvelope<void>> {
+  // ── OTO ─────────────────────────────────────────────────────
+  /** GET /settings/oto */
+  async getOtoSettings(): Promise<
+    ApiResponseEnvelope<{ apiKey: string; shippingAddress: string }>
+  > {
+    return apiRequest<{ apiKey: string; shippingAddress: string }>('/settings/oto');
+  },
+
+  /** PUT /settings/oto */
+  async updateOto(payload: {
+    apiKey: string;
+    shippingAddress: string;
+  }): Promise<ApiResponseEnvelope<void>> {
     return apiRequest<void>('/settings/oto', {
       method: 'PUT',
       body: JSON.stringify(payload),
-    });
-  },
-
-  async togglePaymentMethod(id: string): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>(`/settings/payment-methods/${id}`, {
-      method: 'PATCH',
-    });
-  },
-
-  async toggleWallet(): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>('/settings/wallet', {
-      method: 'PATCH',
-    });
-  },
-
-  // ── General system settings ─────────────────────────────
-  async update(payload: any): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>('/settings', {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  // ── Payment Methods ─────────────────────────────────────
-  async getPaymentMethods(): Promise<ApiResponseEnvelope<PaymentMethod[]>> {
-    return apiRequest<PaymentMethod[]>('/settings/payment-methods');
-  },
-
-  async createPaymentMethod(payload: Partial<PaymentMethod>): Promise<ApiResponseEnvelope<PaymentMethod>> {
-    return apiRequest<PaymentMethod>('/settings/payment-methods', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async updatePaymentMethod(id: string, payload: Partial<PaymentMethod>): Promise<ApiResponseEnvelope<PaymentMethod>> {
-    return apiRequest<PaymentMethod>(`/settings/payment-methods/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async deletePaymentMethod(id: string): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>(`/settings/payment-methods/${id}`, {
-      method: 'DELETE',
-    });
-  },
-
-  // ── Shipping Zones ──────────────────────────────────────
-  async getShippingZones(): Promise<ApiResponseEnvelope<ShippingZone[]>> {
-    return apiRequest<ShippingZone[]>('/settings/shipping-zones');
-  },
-
-  async createShippingZone(payload: Partial<ShippingZone>): Promise<ApiResponseEnvelope<ShippingZone>> {
-    return apiRequest<ShippingZone>('/settings/shipping-zones', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async updateShippingZone(id: string, payload: Partial<ShippingZone>): Promise<ApiResponseEnvelope<ShippingZone>> {
-    return apiRequest<ShippingZone>(`/settings/shipping-zones/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async deleteShippingZone(id: string): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>(`/settings/shipping-zones/${id}`, {
-      method: 'DELETE',
     });
   },
 };
@@ -375,37 +564,50 @@ export const SettingsService = {
 // ─────────────────────────────────────────────────────────────────────────────
 // 9. NOTIFICATION SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
+//
+// ⚠️  Backend only supports: index (GET), store (POST)
+// PUT /notifications/{id} and DELETE /notifications/{id} do NOT exist.
+// Those methods have been removed.
+//
 export const NotificationService = {
   async getAll(): Promise<ApiResponseEnvelope<Notification[]>> {
-    return apiRequest<Notification[]>('/notifications');
+    const res = await apiRequest<unknown[]>('/notifications');
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapNotification) : [],
+    };
   },
 
-  async create(payload: Partial<Notification>): Promise<ApiResponseEnvelope<Notification>> {
-    return apiRequest<Notification>('/notifications', {
+  /**
+   * ✅ FIX: Backend expects { title, content } not { title, message }
+   * POST /notifications
+   */
+  async create(payload: {
+    title: string;
+    message: string; // kept as 'message' in the frontend type for UI compatibility
+    type?: string;
+    status?: string;
+  }): Promise<ApiResponseEnvelope<Notification>> {
+    const res = await apiRequest<unknown>('/notifications', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        title: payload.title,
+        content: payload.message, // ✅ map message → content (what backend expects)
+      }),
     });
+    return { ...res, data: res.data ? mapNotification(res.data) : undefined };
   },
 
-  async update(id: string, payload: Partial<Notification>): Promise<ApiResponseEnvelope<Notification>> {
-    return apiRequest<Notification>(`/notifications/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async delete(id: string): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>(`/notifications/${id}`, {
-      method: 'DELETE',
-    });
-  },
-
-  async createInApp(payload: any): Promise<ApiResponseEnvelope<void>> {
+  async createInApp(payload: Record<string, unknown>): Promise<ApiResponseEnvelope<void>> {
     return apiRequest<void>('/in-app-messages', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
+
+  // ── Removed (non-existent endpoints) ─────────────────────────
+  // update()  → PUT /notifications/{id}    — 404
+  // delete()  → DELETE /notifications/{id} — 404
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -413,27 +615,31 @@ export const NotificationService = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const BannerService = {
   async getAll(): Promise<ApiResponseEnvelope<Banner[]>> {
-    return apiRequest<Banner[]>('/banners');
+    const res = await apiRequest<unknown[]>('/banners');
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapBanner) : [],
+    };
   },
 
   async create(payload: Partial<Banner>): Promise<ApiResponseEnvelope<Banner>> {
-    return apiRequest<Banner>('/banners', {
+    const res = await apiRequest<unknown>('/banners', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    return { ...res, data: res.data ? mapBanner(res.data) : undefined };
   },
 
   async update(id: string, payload: Partial<Banner>): Promise<ApiResponseEnvelope<Banner>> {
-    return apiRequest<Banner>(`/banners/${id}`, {
+    const res = await apiRequest<unknown>(`/banners/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
+    return { ...res, data: res.data ? mapBanner(res.data) : undefined };
   },
 
   async delete(id: string): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>(`/banners/${id}`, {
-      method: 'DELETE',
-    });
+    return apiRequest<void>(`/banners/${id}`, { method: 'DELETE' });
   },
 };
 
@@ -452,7 +658,10 @@ export const PageService = {
     });
   },
 
-  async update(id: string, payload: Partial<PageContent>): Promise<ApiResponseEnvelope<PageContent>> {
+  async update(
+    id: string,
+    payload: Partial<PageContent>
+  ): Promise<ApiResponseEnvelope<PageContent>> {
     return apiRequest<PageContent>(`/pages/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -498,6 +707,11 @@ export const SidebarService = {
 // ─────────────────────────────────────────────────────────────────────────────
 // 13. TERM SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
+//
+// ⚠️  NOTE: /terms endpoints do NOT exist on the backend. No controller or routes
+// have been implemented. All calls below will return 404. The backend team needs
+// to add these endpoints if this feature is required.
+//
 export const TermService = {
   async getAll(): Promise<ApiResponseEnvelope<Term[]>> {
     return apiRequest<Term[]>('/terms');
@@ -528,7 +742,11 @@ export const TermService = {
 // 14. DASHBOARD SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const DashboardService = {
-  async getStats(): Promise<ApiResponseEnvelope<any>> {
-    return apiRequest<any>('/dashboard');
+  async getStats(): Promise<ApiResponseEnvelope<DashboardStats>> {
+    const res = await apiRequest<unknown>('/dashboard');
+    return {
+      ...res,
+      data: res.data ? mapDashboardStats(res.data) : undefined,
+    };
   },
 };

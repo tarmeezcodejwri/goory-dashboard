@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { Menu, Bell, Search, User, LogOut, Settings, ChevronDown, Plus, Mail, MessageSquare, CheckCheck } from 'lucide-react'
+import { useState, useEffect, useCallback } from 'react'
+import { Menu, Bell, Search, User, LogOut, Settings, ChevronDown, Plus, Mail, MessageSquare, CheckCheck, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -19,6 +19,9 @@ import {
 import { NotificationModal } from '@/components/modals/notification-modal'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
+import { useRouter } from 'next/navigation'
+import { useAuthStore } from '@/store/auth-store'
+import { NotificationService } from '@/lib/api-services'
 
 interface TopBarProps {
   onMenuClick: () => void
@@ -26,7 +29,7 @@ interface TopBarProps {
   collapsed: boolean
 }
 
-// ============ Mock notifications for topbar popover ============
+// ============ Type map for topbar notifications ============
 interface QuickNotification {
   id: string
   title: string
@@ -36,33 +39,89 @@ interface QuickNotification {
   time: string
 }
 
-const mockQuickNotifications: QuickNotification[] = [
-  { id: '1', title: 'طلب جديد #2045', message: 'تم استلام طلب جديد بقيمة 450 ر.س', type: 'push', read: false, time: 'منذ 5 د' },
-  { id: '2', title: 'تنبيه مخزون منخفض', message: 'المنتج "آيفون 15" وصل للحد الأدنى', type: 'email', read: false, time: 'منذ 15 د' },
-  { id: '3', title: 'مراجعة جديدة', message: 'تم إضافة مراجعة 5 نجوم على "سامسونج S24"', type: 'push', read: true, time: 'منذ ساعة' },
-  { id: '4', title: 'تأكيد شحن', message: 'تم شحن الطلب #2030 بنجاح', type: 'sms', read: true, time: 'منذ 3 س' },
-]
-
 const typeIconMap = {
   email: Mail,
   push: Bell,
   sms: MessageSquare,
 } as const
 
+function formatTimeAgo(dateInput: Date | string | null): string {
+  if (!dateInput) return ''
+  const date = new Date(dateInput)
+  if (isNaN(date.getTime())) return ''
+  const seconds = Math.floor((new Date().getTime() - date.getTime()) / 1000)
+  if (seconds < 60) return 'الآن'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `منذ ${minutes} د`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `منذ ${hours} س`
+  const days = Math.floor(hours / 24)
+  return `منذ ${days} ي`
+}
+
 export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps) {
+  const router = useRouter()
+  const logout = useAuthStore((state) => state.logout)
   const { toast } = useToast()
-  const [notifications, setNotifications] = useState<QuickNotification[]>(mockQuickNotifications)
+  const [notifications, setNotifications] = useState<QuickNotification[]>([])
+  const [readIds, setReadIds] = useState<string[]>([])
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [addModalOpen, setAddModalOpen] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+
+  // Fetch notifications from API
+  const fetchNotifications = useCallback(async () => {
+    setIsLoading(true)
+    try {
+      const res = await NotificationService.getAll()
+      if (res.success && Array.isArray(res.data)) {
+        // Load read IDs from localStorage
+        const storedRead = localStorage.getItem('read_notifications')
+        const parsedRead: string[] = storedRead ? JSON.parse(storedRead) : []
+        setReadIds(parsedRead)
+
+        const mapped: QuickNotification[] = res.data.map((n) => ({
+          id: n.id,
+          title: n.title,
+          message: n.message,
+          type: n.type || 'push',
+          read: parsedRead.includes(n.id),
+          time: formatTimeAgo(n.createdAt),
+        }))
+        setNotifications(mapped)
+      }
+    } catch {
+      // fallback to empty or ignore
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchNotifications()
+  }, [fetchNotifications])
+
+  // Refetch when the modal is closed
+  useEffect(() => {
+    if (!addModalOpen) {
+      fetchNotifications()
+    }
+  }, [addModalOpen, fetchNotifications])
 
   const unreadCount = notifications.filter((n) => !n.read).length
 
   const markAllRead = () => {
+    const allIds = notifications.map((n) => n.id)
+    localStorage.setItem('read_notifications', JSON.stringify(allIds))
+    setReadIds(allIds)
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
     toast.success('تم تعيين جميع الإشعارات كمقروءة')
   }
 
   const markAsRead = (id: string) => {
+    const updatedRead = [...readIds, id]
+    localStorage.setItem('read_notifications', JSON.stringify(updatedRead))
+    setReadIds(updatedRead)
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
     )
@@ -72,8 +131,7 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
     <header
       className={cn(
         'fixed top-0 left-0 right-0 z-20 flex items-center justify-between bg-white',
-        // On lg+, offset right to account for sidebar
-        collapsed ? 'lg:right-[70px]' : 'lg:right-[280px]'
+        collapsed ? 'lg:right-[70px]' : 'lg:right-[260px]'
       )}
       style={{
         height: '56px',
@@ -156,7 +214,7 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
             align="end"
             side="bottom"
             sideOffset={8}
-            className="w-[340px] p-0 rounded-xl overflow-hidden"
+            className="w-[min(340px,calc(100vw-16px))] p-0 rounded-xl overflow-hidden"
             style={{
               border: '1px solid #E2E4E9',
               boxShadow: '0px 8px 30px rgba(0,0,0,0.12)',
@@ -186,7 +244,11 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
 
             {/* Notifications List */}
             <div className="max-h-[320px] overflow-y-auto">
-              {notifications.length === 0 ? (
+              {isLoading && notifications.length === 0 ? (
+                <div className="flex h-32 items-center justify-center">
+                  <Loader2 className="h-5 w-5 animate-spin text-[#1B2A8C]" />
+                </div>
+              ) : notifications.length === 0 ? (
                 <div className="py-8 text-center">
                   <Bell className="h-8 w-8 mx-auto mb-2" style={{ color: '#D1D5DB' }} />
                   <p className="text-[12px]" style={{ color: '#9CA3AF' }}>لا توجد إشعارات</p>
@@ -298,8 +360,12 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
             {/* Dropdown arrow */}
             <ChevronDown className="h-2.5 w-2.5 text-black mr-1" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48" dir="rtl">
-            <DropdownMenuItem className="gap-2">
+          <DropdownMenuContent align="end" className="w-52" dir="rtl">
+            <div className="px-3 py-2 border-b border-slate-100">
+              <p className="text-sm font-semibold text-slate-800">المدير</p>
+              <p className="text-xs text-slate-400">admin@aljoury.sa</p>
+            </div>
+            <DropdownMenuItem className="gap-2 mt-1">
               <User className="h-4 w-4" />
               الملف الشخصي
             </DropdownMenuItem>
@@ -308,7 +374,13 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
               الإعدادات
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="gap-2 text-red-600">
+            <DropdownMenuItem
+              onClick={async () => {
+                await logout()
+                router.push('/login')
+              }}
+              className="gap-2 text-red-600 cursor-pointer focus:bg-red-50 focus:text-red-600"
+            >
               <LogOut className="h-4 w-4" />
               تسجيل الخروج
             </DropdownMenuItem>

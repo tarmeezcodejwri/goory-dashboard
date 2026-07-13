@@ -63,9 +63,10 @@ export function ReviewModal({ open, onOpenChange, initialData, onSave }: ReviewM
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="p-0 overflow-hidden gap-0"
+        className="p-0 overflow-hidden gap-0 flex flex-col"
         style={{
           maxWidth: '480px',
+          width: '95vw',
           borderRadius: '16px',
           boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
         }}
@@ -73,7 +74,7 @@ export function ReviewModal({ open, onOpenChange, initialData, onSave }: ReviewM
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-5 py-4 border-b"
+          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
           style={{ borderColor: '#E2E4E9' }}
         >
           <button
@@ -91,9 +92,9 @@ export function ReviewModal({ open, onOpenChange, initialData, onSave }: ReviewM
         </div>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col flex-1 overflow-hidden">
             {/* Body */}
-            <div className="px-5 py-5 space-y-4">
+            <div className="px-4 sm:px-5 py-4 sm:py-5 space-y-4 overflow-y-auto flex-1">
               {/* Review preview card when editing */}
               {initialData?.customerName && (
                 <div
@@ -185,7 +186,7 @@ export function ReviewModal({ open, onOpenChange, initialData, onSave }: ReviewM
 
             {/* Footer */}
             <div
-              className="flex items-center gap-2.5 px-5 py-4 border-t"
+              className="flex flex-col-reverse sm:flex-row items-center gap-2 sm:gap-2.5 px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
               style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
             >
               <Button

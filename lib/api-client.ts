@@ -88,9 +88,12 @@ export async function apiRequest<T>(
   const isServer = typeof window === 'undefined';
   const headers = new Headers(options.headers);
 
-  // Set default content type
+  // Set default content type and accept headers
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
+  }
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
   }
 
   // Attach token from localStorage if client side

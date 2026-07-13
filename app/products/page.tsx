@@ -14,6 +14,7 @@ import { Switch } from '@/components/ui/switch'
 import { ProductModal } from '@/components/modals/product-modal'
 import { ProductDetailsModal } from '@/components/modals/product-details-modal'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
+import { CategoryModal } from '@/components/modals/category-modal'
 import { formatCurrency } from '@/lib/utils'
 import { ProductService, CategoryService } from '@/lib/api-services'
 import { useToast } from '@/hooks/use-toast'
@@ -133,6 +134,8 @@ export default function ProductsPage() {
   const dragOverItem = useRef<number | null>(null)
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false)
+  const [selectedCategory, setSelectedCategory] = useState<any>(null)
 
   const fetchProducts = useCallback(async () => {
     setIsLoading(true)
@@ -158,9 +161,9 @@ export default function ProductsPage() {
       if (res.success && res.data) {
         const mapped = res.data.map((c: any) => ({
           id: c.id,
-          name: c.name,
-          iconType: c.iconType || (c.id === 'c1' || c.id === 'c2' ? 'phone' : 'file'),
-          enabled: c.visible !== false,
+          name: c.name,                      // already mapped to nameAr by mapCategory
+          iconType: c.iconType ?? 'file',    // set by mapCategory based on productType
+          enabled: c.isActive !== false,     // mapCategory sets isActive from API's is_active
         }))
         setCategories(mapped)
       } else {
@@ -172,6 +175,7 @@ export default function ProductsPage() {
       toast.error('خطأ أثناء تحميل الفئات', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
     }
   }, [toast])
+
 
   useEffect(() => {
     fetchProducts()
@@ -403,9 +407,18 @@ export default function ProductsPage() {
                   (قابلة للسحب)
                 </span>
               </div>
-              <button className="rounded-md p-1 hover:bg-gray-100">
-                <MoreVertical className="h-5 w-5" style={{ color: '#6A7282' }} />
-              </button>
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={() => {
+                    setSelectedCategory(null)
+                    setCategoryModalOpen(true)
+                  }}
+                  className="bg-[#1B2A8C] hover:bg-[#16237a] text-white text-[11px] h-7 px-3"
+                >
+                  <Plus className="w-3.5 h-3.5 ms-1" />
+                  إضافة فئة
+                </Button>
+              </div>
             </div>
 
             <div className="space-y-3">
@@ -438,6 +451,17 @@ export default function ProductsPage() {
                     </div>
                     <div className="flex items-center gap-3">
                       <button
+                        onClick={async () => {
+                          try {
+                            const res = await CategoryService.getAll()
+                            const fullCat = res.data?.find((c: any) => c.id === category.id)
+                            setSelectedCategory(fullCat || category)
+                            setCategoryModalOpen(true)
+                          } catch {
+                            setSelectedCategory(category)
+                            setCategoryModalOpen(true)
+                          }
+                        }}
                         className="rounded-lg border px-3 py-1.5 text-[11px] font-normal"
                         style={{
                           borderColor: '#1B2A8C',
@@ -487,6 +511,15 @@ export default function ProductsPage() {
               setDeleteModalOpen(false)
               setSelectedProduct(null)
             }}
+          />
+          <CategoryModal
+            open={categoryModalOpen}
+            onOpenChange={(open: boolean) => {
+              setCategoryModalOpen(open)
+              if (!open) setSelectedCategory(null)
+            }}
+            initialData={selectedCategory ?? undefined}
+            onSave={fetchCategories}
           />
         </div>
     </DashboardShell>

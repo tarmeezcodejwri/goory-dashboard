@@ -7,185 +7,212 @@ import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { PaymentMethodModal } from '@/components/modals/payment-method-modal'
-import { ShippingZoneModal } from '@/components/modals/shipping-zone-modal'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
 import { useToast } from '@/hooks/use-toast'
-import { Save, Plus, Pencil, Trash2, CreditCard, Truck, Bell, Settings, DollarSign, Check, X, Loader2 } from 'lucide-react'
+import {
+  Save,
+  Bell,
+  Settings,
+  DollarSign,
+  Truck,
+  Wallet,
+  Check,
+  X,
+  Loader2,
+  AlertTriangle,
+  Store,
+} from 'lucide-react'
 import { SettingsService } from '@/lib/api-services'
-import type { PaymentMethod, ShippingZone } from '@/types'
+
+// ─── Sub-section loading/error state ─────────────────────────────────────────
+type LoadState = 'idle' | 'loading' | 'error' | 'success'
 
 export default function SystemSettingsPage() {
   const { toast } = useToast()
 
-  // System settings
-  const [language, setLanguage] = useState('ar')
-  const [currency, setCurrency] = useState('SAR')
-  const [notifications, setNotifications] = useState(true)
-  const [maintenanceMode, setMaintenanceMode] = useState(false)
-  const [walletEnabled, setWalletEnabled] = useState(true)
-  const [taxEnabled, setTaxEnabled] = useState(true)
-  const [otoEnabled, setOtoEnabled] = useState(false)
-  const [paymentMethodsEnabled, setPaymentMethodsEnabled] = useState(true)
-  const [generalSettingsEnabled, setGeneralSettingsEnabled] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
+  // ── Wallet settings ────────────────────────────────────────────────────────
+  const [walletEnabled, setWalletEnabled] = useState(false)
+  const [walletLoad, setWalletLoad] = useState<LoadState>('loading')
+  const [isSavingWallet, setIsSavingWallet] = useState(false)
 
-  // Payment methods
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([])
-  const [pmLoading, setPmLoading] = useState(true)
-  const [pmModalOpen, setPmModalOpen] = useState(false)
-  const [selectedPM, setSelectedPM] = useState<PaymentMethod | null>(null)
+  // ── Tax settings ───────────────────────────────────────────────────────────
+  const [taxNumber, setTaxNumber] = useState('')
+  const [taxPercentage, setTaxPercentage] = useState<number>(15)
+  const [showInOrders, setShowInOrders] = useState(true)
+  const [taxLoad, setTaxLoad] = useState<LoadState>('loading')
+  const [isSavingTax, setIsSavingTax] = useState(false)
 
-  // Shipping zones
-  const [shippingZones, setShippingZones] = useState<ShippingZone[]>([])
-  const [szLoading, setSzLoading] = useState(true)
-  const [szModalOpen, setSzModalOpen] = useState(false)
-  const [selectedSZ, setSelectedSZ] = useState<ShippingZone | null>(null)
+  // ── Store brand settings ───────────────────────────────────────────────────
+  const [storeName, setStoreName] = useState('')
+  const [storeEmail, setStoreEmail] = useState('')
+  const [storePhone, setStorePhone] = useState('')
+  const [storeMetaDesc, setStoreMetaDesc] = useState('')
+  const [brandLoad, setBrandLoad] = useState<LoadState>('loading')
+  const [isSavingBrand, setIsSavingBrand] = useState(false)
 
-  // Delete
-  const [deleteOpen, setDeleteOpen] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<{ type: 'pm' | 'sz'; id: string; name: string } | null>(null)
+  // ── OTO integration settings ───────────────────────────────────────────────
+  const [otoApiKey, setOtoApiKey] = useState('')
+  const [otoShippingAddress, setOtoShippingAddress] = useState('')
+  const [otoLoad, setOtoLoad] = useState<LoadState>('loading')
+  const [isSavingOto, setIsSavingOto] = useState(false)
 
-  // ── Fetch on mount ───────────────────────────────────────
-  const fetchSystemSettings = useCallback(async () => {
+  // ── Fetch each settings group individually ─────────────────────────────────
+
+  const fetchWallet = useCallback(async () => {
+    setWalletLoad('loading')
     try {
-      const res = await SettingsService.getSystemSettings()
+      const res = await SettingsService.getWalletSettings()
       if (res.success && res.data) {
-        const d = res.data
-        if (d.language) setLanguage(d.language)
-        if (d.currency) setCurrency(d.currency)
-        if (d.notificationsEnabled !== undefined) setNotifications(d.notificationsEnabled)
-        if (d.maintenanceMode !== undefined) setMaintenanceMode(d.maintenanceMode)
-        if (d.walletEnabled !== undefined) setWalletEnabled(d.walletEnabled)
-        if (d.taxEnabled !== undefined) setTaxEnabled(d.taxEnabled)
-        if (d.otoEnabled !== undefined) setOtoEnabled(d.otoEnabled)
+        setWalletEnabled(res.data.isActive ?? false)
       }
+      setWalletLoad('success')
     } catch (err: any) {
-      toast.error('فشل تحميل إعدادات النظام العامة', err.message || 'حدث خطأ في الاتصال بالخادم')
+      setWalletLoad('error')
+      toast.error('فشل تحميل إعدادات المحفظة', err.message || 'تحقق من الاتصال بالخادم')
     }
   }, [toast])
 
-  const fetchPaymentMethods = useCallback(async () => {
-    setPmLoading(true)
+  const fetchTax = useCallback(async () => {
+    setTaxLoad('loading')
     try {
-      const res = await SettingsService.getPaymentMethods()
+      const res = await SettingsService.getTaxSettings()
       if (res.success && res.data) {
-        setPaymentMethods(res.data)
-      } else {
-        setPaymentMethods([])
-        toast.error('فشل تحميل طرق الدفع', res.message || 'حدث خطأ في الخادم')
+        setTaxNumber(res.data.taxNumber ?? '')
+        setTaxPercentage(res.data.percentage ?? 15)
+        setShowInOrders(res.data.showInOrders ?? true)
       }
+      setTaxLoad('success')
     } catch (err: any) {
-      setPaymentMethods([])
-      toast.error('خطأ أثناء تحميل طرق الدفع', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
-    } finally {
-      setPmLoading(false)
+      setTaxLoad('error')
+      toast.error('فشل تحميل إعدادات الضريبة', err.message || 'تحقق من الاتصال بالخادم')
     }
   }, [toast])
 
-  const fetchShippingZones = useCallback(async () => {
-    setSzLoading(true)
+  const fetchStoreBrand = useCallback(async () => {
+    setBrandLoad('loading')
     try {
-      const res = await SettingsService.getShippingZones()
+      const res = await SettingsService.getStoreBrandSettings()
       if (res.success && res.data) {
-        setShippingZones(res.data)
-      } else {
-        setShippingZones([])
-        toast.error('فشل تحميل مناطق الشحن', res.message || 'حدث خطأ في الخادم')
+        setStoreName(res.data.name ?? '')
+        setStoreEmail(res.data.email ?? '')
+        setStorePhone(res.data.phone ?? '')
+        setStoreMetaDesc(res.data.metaDescription ?? '')
       }
+      setBrandLoad('success')
     } catch (err: any) {
-      setShippingZones([])
-      toast.error('خطأ أثناء تحميل مناطق الشحن', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
-    } finally {
-      setSzLoading(false)
+      setBrandLoad('error')
+      toast.error('فشل تحميل بيانات المتجر', err.message || 'تحقق من الاتصال بالخادم')
+    }
+  }, [toast])
+
+  const fetchOto = useCallback(async () => {
+    setOtoLoad('loading')
+    try {
+      const res = await SettingsService.getOtoSettings()
+      if (res.success && res.data) {
+        setOtoApiKey(res.data.apiKey ?? '')
+        setOtoShippingAddress(res.data.shippingAddress ?? '')
+      }
+      setOtoLoad('success')
+    } catch (err: any) {
+      setOtoLoad('error')
+      toast.error('فشل تحميل إعدادات OTO', err.message || 'تحقق من الاتصال بالخادم')
     }
   }, [toast])
 
   useEffect(() => {
-    fetchSystemSettings()
-    fetchPaymentMethods()
-    fetchShippingZones()
-  }, [fetchSystemSettings, fetchPaymentMethods, fetchShippingZones])
+    fetchWallet()
+    fetchTax()
+    fetchStoreBrand()
+    fetchOto()
+  }, [fetchWallet, fetchTax, fetchStoreBrand, fetchOto])
 
-  const handleSave = async () => {
-    setIsSaving(true)
+  // ── Save handlers ──────────────────────────────────────────────────────────
+
+  const handleSaveWallet = async () => {
+    setIsSavingWallet(true)
     try {
-      await SettingsService.update({
-        language,
-        currency,
-        notificationsEnabled: notifications,
-        maintenanceMode,
-        walletEnabled,
-        taxEnabled,
-      })
-      toast.success('تم حفظ إعدادات النظام بنجاح')
-    } catch (err) {
-      toast.error('فشل حفظ الإعدادات')
+      await SettingsService.updateWallet(walletEnabled)
+      toast.success('تم حفظ إعدادات المحفظة بنجاح')
+    } catch (err: any) {
+      toast.error('فشل حفظ إعدادات المحفظة', err.message || 'يرجى المحاولة مرة أخرى')
     } finally {
-      setIsSaving(false)
+      setIsSavingWallet(false)
     }
   }
 
-  // Payment method handlers
-  const handleEditPM = (pm: PaymentMethod) => { setSelectedPM(pm); setPmModalOpen(true) }
-  const handleAddPM = () => { setSelectedPM(null); setPmModalOpen(true) }
-  const handleSavePM = async (data: Omit<PaymentMethod, 'id'>) => {
+  const handleSaveTax = async () => {
+    setIsSavingTax(true)
     try {
-      if (selectedPM) {
-        await SettingsService.updatePaymentMethod(selectedPM.id, data)
-        toast.success('تم تحديث طريقة الدفع')
-      } else {
-        await SettingsService.createPaymentMethod(data)
-        toast.success('تم إضافة طريقة الدفع')
-      }
-      fetchPaymentMethods()
-    } catch {
-      toast.error('فشل حفظ طريقة الدفع')
+      await SettingsService.updateTax({
+        taxNumber: taxNumber || null,
+        showInOrders,
+        percentage: taxPercentage,
+      })
+      toast.success('تم حفظ إعدادات الضريبة بنجاح')
+    } catch (err: any) {
+      toast.error('فشل حفظ إعدادات الضريبة', err.message || 'يرجى المحاولة مرة أخرى')
+    } finally {
+      setIsSavingTax(false)
     }
-    setPmModalOpen(false)
   }
 
-  // Shipping zone handlers
-  const handleEditSZ = (sz: ShippingZone) => { setSelectedSZ(sz); setSzModalOpen(true) }
-  const handleAddSZ = () => { setSelectedSZ(null); setSzModalOpen(true) }
-  const handleSaveSZ = async (data: Omit<ShippingZone, 'id'>) => {
+  const handleSaveBrand = async () => {
+    setIsSavingBrand(true)
     try {
-      if (selectedSZ) {
-        await SettingsService.updateShippingZone(selectedSZ.id, data)
-        toast.success('تم تحديث منطقة الشحن')
-      } else {
-        await SettingsService.createShippingZone(data)
-        toast.success('تم إضافة منطقة الشحن')
-      }
-      fetchShippingZones()
-    } catch {
-      toast.error('فشل حفظ منطقة الشحن')
+      await SettingsService.updateStoreBrand({
+        name: storeName,
+        email: storeEmail || null,
+        phone: storePhone || null,
+        metaDescription: storeMetaDesc || null,
+      })
+      toast.success('تم حفظ بيانات المتجر بنجاح')
+    } catch (err: any) {
+      toast.error('فشل حفظ بيانات المتجر', err.message || 'يرجى المحاولة مرة أخرى')
+    } finally {
+      setIsSavingBrand(false)
     }
-    setSzModalOpen(false)
   }
 
-  // Delete handler
-  const handleDeleteRequest = (type: 'pm' | 'sz', id: string, name: string) => {
-    setDeleteTarget({ type, id, name })
-    setDeleteOpen(true)
-  }
-  const confirmDelete = async () => {
-    if (!deleteTarget) return
+  const handleSaveOto = async () => {
+    setIsSavingOto(true)
     try {
-      if (deleteTarget.type === 'pm') {
-        await SettingsService.deletePaymentMethod(deleteTarget.id)
-        fetchPaymentMethods()
-      } else {
-        await SettingsService.deleteShippingZone(deleteTarget.id)
-        fetchShippingZones()
-      }
-      toast.success('تم الحذف بنجاح')
-    } catch {
-      toast.error('فشل الحذف')
+      await SettingsService.updateOto({
+        apiKey: otoApiKey,
+        shippingAddress: otoShippingAddress,
+      })
+      toast.success('تم حفظ إعدادات OTO بنجاح')
+    } catch (err: any) {
+      toast.error('فشل حفظ إعدادات OTO', err.message || 'يرجى المحاولة مرة أخرى')
+    } finally {
+      setIsSavingOto(false)
     }
-    setDeleteOpen(false)
-    setDeleteTarget(null)
+  }
+
+  // ── Section wrapper ────────────────────────────────────────────────────────
+  function SectionLoader({ state }: { state: LoadState }) {
+    if (state !== 'loading') return null
+    return (
+      <div className="flex h-16 items-center justify-center">
+        <Loader2 className="h-5 w-5 animate-spin text-[#1B2A8C]" />
+      </div>
+    )
+  }
+
+  function SectionError({ state, onRetry }: { state: LoadState; onRetry: () => void }) {
+    if (state !== 'error') return null
+    return (
+      <div className="flex items-center gap-3 rounded-lg bg-red-50 border border-red-100 px-4 py-3">
+        <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" />
+        <p className="text-sm text-red-600 flex-1">فشل تحميل البيانات</p>
+        <button
+          onClick={onRetry}
+          className="text-xs font-medium text-red-700 underline underline-offset-2"
+        >
+          إعادة المحاولة
+        </button>
+      </div>
+    )
   }
 
   return (
@@ -194,87 +221,239 @@ export default function SystemSettingsPage() {
         <PageHeader
           title="إعدادات النظام"
           breadcrumb="الرئيسية / الإعدادات / النظام"
-          description="إدارة الإعدادات العامة وطرق الدفع ومناطق الشحن"
-          action={
-            <Button onClick={handleSave}>
-              <Save className="w-4 h-4 ms-2" />
-              حفظ التغييرات
-            </Button>
-          }
+          description="إدارة إعدادات المتجر والضريبة والمحفظة وتكامل OTO"
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-slate-900">طرق الدفع</p>
-                <p className="text-sm text-slate-500">إدارة ربط آلية الدفع وطرق الاستلام</p>
-              </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
-                <CreditCard className="h-5 w-5" />
-              </div>
+        {/* ── Wallet Settings ─────────────────────────────────────────────── */}
+        <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Wallet className="h-5 w-5 text-[#1B2A8C]" />
+              <h3 className="text-base font-semibold text-slate-900">نظام المحفظة</h3>
             </div>
+            <Button
+              size="sm"
+              onClick={handleSaveWallet}
+              disabled={isSavingWallet || walletLoad === 'loading'}
+            >
+              {isSavingWallet ? (
+                <Loader2 className="h-4 w-4 animate-spin ms-2" />
+              ) : (
+                <Save className="h-4 w-4 ms-2" />
+              )}
+              حفظ
+            </Button>
           </div>
 
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-slate-900">نظام المحفظة</p>
-                <p className="text-sm text-slate-500">تفعيل أو تعطيل نظام رصيد العملاء</p>
+          <SectionError state={walletLoad} onRetry={fetchWallet} />
+          <SectionLoader state={walletLoad} />
+
+          {walletLoad !== 'loading' && walletLoad !== 'error' && (
+            <div className="flex items-center justify-between rounded-lg border border-slate-100 px-4 py-3">
+              <div>
+                <p className="text-sm font-medium text-slate-800">تفعيل نظام رصيد العملاء</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  السماح للعملاء بالدفع جزئياً أو كلياً من رصيدهم
+                </p>
               </div>
               <Switch checked={walletEnabled} onCheckedChange={setWalletEnabled} />
             </div>
-          </div>
-
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-slate-900">إعدادات الضريبة</p>
-                <p className="text-sm text-slate-500">التحكم في نسبة الضريبة وسجل الفواتير</p>
-              </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
-                <DollarSign className="h-5 w-5" />
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-slate-900">تكامل OTO</p>
-                <p className="text-sm text-slate-500">ربط حالة الاتصال والشحن</p>
-              </div>
-              <Switch checked={otoEnabled} onCheckedChange={setOtoEnabled} />
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-slate-900">الإشعارات</p>
-                <p className="text-sm text-slate-500">إرسال إشعارات المستخدمين</p>
-              </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
-                <Bell className="h-5 w-5" />
-              </div>
-              <Switch checked={notifications} onCheckedChange={setNotifications} />
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-slate-900">إعدادات عامة</p>
-                <p className="text-sm text-slate-500">تحديث اللغة والعملة الافتراضية</p>
-              </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
-                <Settings className="h-5 w-5" />
-              </div>
-              <Switch checked={generalSettingsEnabled} onCheckedChange={setGeneralSettingsEnabled} />
-            </div>
-          </div>
+          )}
         </div>
 
+        {/* ── Tax Settings ─────────────────────────────────────────────────── */}
+        <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <DollarSign className="h-5 w-5 text-[#1B2A8C]" />
+              <h3 className="text-base font-semibold text-slate-900">إعدادات الضريبة</h3>
+            </div>
+            <Button
+              size="sm"
+              onClick={handleSaveTax}
+              disabled={isSavingTax || taxLoad === 'loading'}
+            >
+              {isSavingTax ? (
+                <Loader2 className="h-4 w-4 animate-spin ms-2" />
+              ) : (
+                <Save className="h-4 w-4 ms-2" />
+              )}
+              حفظ
+            </Button>
+          </div>
+
+          <SectionError state={taxLoad} onRetry={fetchTax} />
+          <SectionLoader state={taxLoad} />
+
+          {taxLoad !== 'loading' && taxLoad !== 'error' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="tax-number" className="text-sm text-slate-700">
+                    الرقم الضريبي
+                  </Label>
+                  <Input
+                    id="tax-number"
+                    value={taxNumber}
+                    onChange={(e) => setTaxNumber(e.target.value)}
+                    placeholder="300xxxxxxxxx"
+                    dir="ltr"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="tax-percentage" className="text-sm text-slate-700">
+                    نسبة الضريبة (%)
+                  </Label>
+                  <Input
+                    id="tax-percentage"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={taxPercentage}
+                    onChange={(e) => setTaxPercentage(Number(e.target.value))}
+                    dir="ltr"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-slate-100 px-4 py-3">
+                <div>
+                  <p className="text-sm font-medium text-slate-800">إظهار الضريبة في الفواتير</p>
+                  <p className="text-xs text-slate-500 mt-0.5">تفصيل الضريبة بشكل منفصل في كل طلب</p>
+                </div>
+                <Switch checked={showInOrders} onCheckedChange={setShowInOrders} />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ── Store Brand Settings ──────────────────────────────────────────── */}
+        <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Store className="h-5 w-5 text-[#1B2A8C]" />
+              <h3 className="text-base font-semibold text-slate-900">بيانات المتجر</h3>
+            </div>
+            <Button
+              size="sm"
+              onClick={handleSaveBrand}
+              disabled={isSavingBrand || brandLoad === 'loading'}
+            >
+              {isSavingBrand ? (
+                <Loader2 className="h-4 w-4 animate-spin ms-2" />
+              ) : (
+                <Save className="h-4 w-4 ms-2" />
+              )}
+              حفظ
+            </Button>
+          </div>
+
+          <SectionError state={brandLoad} onRetry={fetchStoreBrand} />
+          <SectionLoader state={brandLoad} />
+
+          {brandLoad !== 'loading' && brandLoad !== 'error' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="store-name" className="text-sm text-slate-700">اسم المتجر</Label>
+                <Input
+                  id="store-name"
+                  value={storeName}
+                  onChange={(e) => setStoreName(e.target.value)}
+                  placeholder="الجوري"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="store-email" className="text-sm text-slate-700">
+                  البريد الإلكتروني
+                </Label>
+                <Input
+                  id="store-email"
+                  type="email"
+                  value={storeEmail}
+                  onChange={(e) => setStoreEmail(e.target.value)}
+                  placeholder="info@store.com"
+                  dir="ltr"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="store-phone" className="text-sm text-slate-700">رقم الهاتف</Label>
+                <Input
+                  id="store-phone"
+                  value={storePhone}
+                  onChange={(e) => setStorePhone(e.target.value)}
+                  placeholder="+966 5x xxx xxxx"
+                  dir="ltr"
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="store-meta" className="text-sm text-slate-700">
+                  وصف SEO (meta description)
+                </Label>
+                <Input
+                  id="store-meta"
+                  value={storeMetaDesc}
+                  onChange={(e) => setStoreMetaDesc(e.target.value)}
+                  placeholder="وصف قصير للمتجر يظهر في نتائج البحث..."
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ── OTO Integration ───────────────────────────────────────────────── */}
+        <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Truck className="h-5 w-5 text-[#1B2A8C]" />
+              <h3 className="text-base font-semibold text-slate-900">تكامل OTO للشحن</h3>
+            </div>
+            <Button
+              size="sm"
+              onClick={handleSaveOto}
+              disabled={isSavingOto || otoLoad === 'loading'}
+            >
+              {isSavingOto ? (
+                <Loader2 className="h-4 w-4 animate-spin ms-2" />
+              ) : (
+                <Save className="h-4 w-4 ms-2" />
+              )}
+              حفظ
+            </Button>
+          </div>
+
+          <SectionError state={otoLoad} onRetry={fetchOto} />
+          <SectionLoader state={otoLoad} />
+
+          {otoLoad !== 'loading' && otoLoad !== 'error' && (
+            <div className="grid grid-cols-1 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="oto-api-key" className="text-sm text-slate-700">
+                  OTO API Key
+                </Label>
+                <Input
+                  id="oto-api-key"
+                  value={otoApiKey}
+                  onChange={(e) => setOtoApiKey(e.target.value)}
+                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                  dir="ltr"
+                  type="password"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="oto-address" className="text-sm text-slate-700">
+                  عنوان الشحن الافتراضي
+                </Label>
+                <Input
+                  id="oto-address"
+                  value={otoShippingAddress}
+                  onChange={(e) => setOtoShippingAddress(e.target.value)}
+                  placeholder="المملكة العربية السعودية، الرياض..."
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ── Roles & Permissions (static UI) ──────────────────────────────── */}
         <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4 sm:mb-6">
             <div>
@@ -307,9 +486,27 @@ export default function SystemSettingsPage() {
                 ].map((row) => (
                   <tr key={row.unit} className="text-right">
                     <td className="py-4 pr-4 font-medium text-slate-800">{row.unit}</td>
-                    <td className="py-4">{row.manager ? <Check className="mx-auto h-4 w-4 text-emerald-600" /> : <X className="mx-auto h-4 w-4 text-red-500" />}</td>
-                    <td className="py-4">{row.editor ? <Check className="mx-auto h-4 w-4 text-emerald-600" /> : <X className="mx-auto h-4 w-4 text-red-500" />}</td>
-                    <td className="py-4">{row.support ? <Check className="mx-auto h-4 w-4 text-emerald-600" /> : <X className="mx-auto h-4 w-4 text-red-500" />}</td>
+                    <td className="py-4">
+                      {row.manager ? (
+                        <Check className="mx-auto h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <X className="mx-auto h-4 w-4 text-red-500" />
+                      )}
+                    </td>
+                    <td className="py-4">
+                      {row.editor ? (
+                        <Check className="mx-auto h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <X className="mx-auto h-4 w-4 text-red-500" />
+                      )}
+                    </td>
+                    <td className="py-4">
+                      {row.support ? (
+                        <Check className="mx-auto h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <X className="mx-auto h-4 w-4 text-red-500" />
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -317,108 +514,20 @@ export default function SystemSettingsPage() {
           </div>
         </div>
 
-        {/* Payment Methods */}
-        <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <CreditCard className="h-5 w-5 text-slate-600" />
-              <h3 className="text-lg font-semibold text-slate-900">طرق الدفع</h3>
-            </div>
-            <Button size="sm" onClick={handleAddPM}>
-              <Plus className="w-4 h-4 ms-1" />
-              إضافة
-            </Button>
+        {/* ── Payment Methods & Shipping Zones: Backend note ───────────────── */}
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 flex gap-3">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-500 mt-0.5" />
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-amber-800">
+              طرق الدفع ومناطق الشحن — غير متوفرة
+            </p>
+            <p className="text-xs text-amber-700 leading-relaxed">
+              لا تتوفر نقاط نهاية API لإدارة طرق الدفع أو مناطق الشحن حالياً في الخادم. طرق الدفع
+              مُعرَّفة مسبقاً (seeded) في قاعدة البيانات ولا تقبل تعديلاً من الواجهة. يُرجى
+              التواصل مع الفريق التقني لإضافة هذه الميزة.
+            </p>
           </div>
-          {pmLoading ? (
-            <div className="flex h-20 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B2A8C]" />
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {paymentMethods.map((pm) => (
-                <div key={pm.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 gap-2">
-                  <div>
-                    <p className="font-medium text-slate-800">{pm.name}</p>
-                    <p className="text-sm text-slate-500">{pm.details}</p>
-                  </div>
-                  <div className="flex items-center gap-2 self-start sm:self-auto">
-                    <span className={`text-xs px-2 py-1 rounded-full ${pm.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-                      {pm.status === 'active' ? 'نشط' : 'غير نشط'}
-                    </span>
-                    <Button variant="ghost" size="sm" onClick={() => handleEditPM(pm)}>
-                      <Pencil className="h-4 w-4 text-slate-500" />
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => handleDeleteRequest('pm', pm.id, pm.name)}>
-                      <Trash2 className="h-4 w-4 text-red-500" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
-
-        {/* Shipping Zones */}
-        <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Truck className="h-5 w-5 text-slate-600" />
-              <h3 className="text-lg font-semibold text-slate-900">مناطق الشحن</h3>
-            </div>
-            <Button size="sm" onClick={handleAddSZ}>
-              <Plus className="w-4 h-4 ms-1" />
-              إضافة
-            </Button>
-          </div>
-          {szLoading ? (
-            <div className="flex h-20 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B2A8C]" />
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {shippingZones.map((sz) => (
-                <div key={sz.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 gap-2">
-                  <div>
-                    <p className="font-medium text-slate-800">{sz.name}</p>
-                    <p className="text-sm text-slate-500">{sz.estimatedDays} أيام - <span className="tabular-nums">{sz.price} ر.س</span></p>
-                  </div>
-                  <div className="flex items-center gap-2 self-start sm:self-auto">
-                    <span className={`text-xs px-2 py-1 rounded-full ${sz.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-                      {sz.status === 'active' ? 'نشط' : 'غير نشط'}
-                    </span>
-                    <Button variant="ghost" size="sm" onClick={() => handleEditSZ(sz)}>
-                      <Pencil className="h-4 w-4 text-slate-500" />
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => handleDeleteRequest('sz', sz.id, sz.name)}>
-                      <Trash2 className="h-4 w-4 text-red-500" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Modals */}
-        <PaymentMethodModal
-          open={pmModalOpen}
-          onOpenChange={(o) => { setPmModalOpen(o); if (!o) setSelectedPM(null) }}
-          initialData={selectedPM ?? undefined}
-          onSave={handleSavePM}
-        />
-        <ShippingZoneModal
-          open={szModalOpen}
-          onOpenChange={(o) => { setSzModalOpen(o); if (!o) setSelectedSZ(null) }}
-          initialData={selectedSZ ?? undefined}
-          onSave={handleSaveSZ}
-        />
-        <DeleteConfirmModal
-          open={deleteOpen}
-          onOpenChange={setDeleteOpen}
-          title="تأكيد الحذف"
-          itemName={deleteTarget?.name ?? ''}
-          onConfirm={confirmDelete}
-        />
       </div>
     </DashboardShell>
   )

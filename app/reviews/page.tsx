@@ -8,7 +8,7 @@ import { ReviewReplyModal } from '@/components/modals/review-reply-modal'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
 import { ReviewService } from '@/lib/api-services'
 import { useToast } from '@/hooks/use-toast'
-import { Loader2 } from 'lucide-react'
+import { Loader2, MessageCircle } from 'lucide-react'
 import type { Review } from '@/types'
 
 export default function ReviewsPage() {
@@ -51,21 +51,28 @@ export default function ReviewsPage() {
             <Loader2 className="h-8 w-8 animate-spin text-[#1B2A8C]" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {reviews.map((review) => (
-              <ReviewCard
-                key={review.id}
-                review={review}
-                onReply={() => {
-                  setSelectedReview(review)
-                  setReplyModalOpen(true)
-                }}
-                onDelete={() => {
-                  setSelectedReview(review)
-                  setDeleteModalOpen(true)
-                }}
-              />
-            ))}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {reviews.length === 0 ? (
+              <div className="col-span-full flex flex-col items-center justify-center h-40 gap-2">
+                <MessageCircle className="h-8 w-8 text-slate-300" />
+                <p className="text-sm text-slate-500">لا توجد تقييمات حتى الآن</p>
+              </div>
+            ) : (
+              reviews.map((review) => (
+                <ReviewCard
+                  key={review.id}
+                  review={review}
+                  onReply={() => {
+                    setSelectedReview(review)
+                    setReplyModalOpen(true)
+                  }}
+                  onDelete={() => {
+                    setSelectedReview(review)
+                    setDeleteModalOpen(true)
+                  }}
+                />
+              ))
+            )}
           </div>
         )}
 
@@ -83,11 +90,14 @@ export default function ReviewsPage() {
           onConfirm={async () => {
             if (selectedReview) {
               try {
+                // ReviewService.delete() throws a descriptive error since the
+                // backend does NOT support DELETE /reviews/{id}
                 await ReviewService.delete(selectedReview.id)
                 toast.success('تم حذف التقييم بنجاح')
                 fetchReviews()
-              } catch (err) {
-                toast.error('فشل حذف التقييم')
+              } catch (err: any) {
+                // The stub throws a meaningful Arabic message — show it directly
+                toast.error('تعذر حذف التقييم', err.message)
               }
             }
             setDeleteModalOpen(false)

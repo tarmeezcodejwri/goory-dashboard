@@ -73,6 +73,7 @@ export default function OrdersPage() {
     return matchesSearch && matchesStatus && matchesPayment
   })
 
+
   const columns: ColumnDef<Order>[] = [
     {
       accessorKey: 'orderNumber',

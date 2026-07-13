@@ -1,12 +1,12 @@
 'use client'
 
-import { X, Phone, Mail, MapPin } from 'lucide-react'
+import { X, Phone, Mail, MapPin, Loader2 } from 'lucide-react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { formatCurrency, formatDate, getInitials } from '@/lib/utils'
-import type { Customer } from '@/types'
+import type { Customer, Order } from '@/types'
 import { useState, useEffect } from 'react'
 import { ClientService } from '@/lib/api-services'
 import { useToast } from '@/hooks/use-toast'
@@ -26,6 +26,26 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
   const [description, setDescription] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isToggling, setIsToggling] = useState(false)
+  const [clientOrders, setClientOrders] = useState<Order[]>([])
+  const [isFetchingOrders, setIsFetchingOrders] = useState(false)
+
+  // Fetch customer orders when modal opens
+  useEffect(() => {
+    if (!open || !customer) return
+    let cancelled = false
+    setIsFetchingOrders(true)
+    ClientService.getClientOrders(customer.id)
+      .then((res) => {
+        if (!cancelled && res.success && Array.isArray(res.data)) {
+          setClientOrders(res.data)
+        } else {
+          setClientOrders([])
+        }
+      })
+      .catch(() => setClientOrders([]))
+      .finally(() => { if (!cancelled) setIsFetchingOrders(false) })
+    return () => { cancelled = true }
+  }, [open, customer?.id])
 
   if (!customer) return null
 
@@ -33,9 +53,10 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="p-0 overflow-hidden gap-0"
+        className="p-0 overflow-hidden gap-0 flex flex-col"
         style={{
           maxWidth: '860px',
+          width: '95vw',
           borderRadius: '16px',
           boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
         }}
@@ -43,7 +64,7 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-5 py-4 border-b"
+          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
           style={{ borderColor: '#E2E4E9' }}
         >
           <button
@@ -55,16 +76,16 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
           {/* Customer name + avatar */}
           <div className="flex items-center gap-3">
             <div>
-              <p className="text-[16px] font-bold text-right" style={{ color: '#111827' }}>
+              <p className="text-[14px] sm:text-[16px] font-bold text-right" style={{ color: '#111827' }}>
                 {customer.name}
               </p>
-              <p className="text-[12px] text-right" style={{ color: '#10B981' }}>
+              <p className="text-[11px] sm:text-[12px] text-right" style={{ color: '#10B981' }}>
                 عميل منذ {formatDate(customer.createdAt)} •{' '}
                 <span style={{ color: '#10B981' }}>نشط</span>
               </p>
             </div>
             <div
-              className="w-10 h-10 rounded-full flex items-center justify-center text-white text-[14px] font-bold"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white text-[13px] sm:text-[14px] font-bold"
               style={{ backgroundColor: '#1B2A8C' }}
             >
               {getInitials(customer.name)}
@@ -72,13 +93,18 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
           </div>
         </div>
 
-        {/* Body — two columns */}
-        <div className="grid grid-cols-2 gap-0 max-h-[70vh] overflow-y-auto">
+        {/* Body — two columns on sm+, stacked on mobile */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse overflow-y-auto flex-1" style={{ borderColor: '#E2E4E9' }}>
           {/* Left: Orders history */}
           <div className="px-5 py-5 border-l" style={{ borderColor: '#E2E4E9' }}>
             <h3 className="text-[14px] font-bold text-right mb-3" style={{ color: '#1B2A8C' }}>
               سجل الطلبات
             </h3>
+            {isFetchingOrders ? (
+              <div className="flex items-center justify-center h-24">
+                <Loader2 className="h-5 w-5 animate-spin" style={{ color: '#1B2A8C' }} />
+              </div>
+            ) : (
             <div className="overflow-hidden rounded-lg" style={{ border: '1px solid #E2E4E9' }}>
               <table className="w-full">
                 <thead style={{ backgroundColor: '#F9FAFB' }}>
@@ -90,34 +116,34 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
                   </tr>
                 </thead>
                 <tbody>
-                  {[
-                    { id: '#25501', date: 'اليوم', amount: 130, status: 'معلق', statusColor: '#F59E0B', statusBg: '#FEF3C7' },
-                    { id: '#24982', date: '١٢ أكتوبر', amount: 450, status: 'مشحون', statusColor: '#8B5CF6', statusBg: '#EDE9FE' },
-                    { id: '#23412', date: '٥ سبتمبر', amount: 1200, status: 'تم التوصيل', statusColor: '#10B981', statusBg: '#D1FAE5' },
-                  ].map((order) => (
-                    <tr key={order.id} style={{ borderTop: '1px solid #F3F4F6' }}>
-                      <td className="py-2.5 px-3">
-                        <span
-                          className="text-[11px] font-medium px-2 py-0.5 rounded-full"
-                          style={{ color: order.statusColor, backgroundColor: order.statusBg }}
-                        >
-                          {order.status}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-[12px] text-right font-medium" style={{ color: '#111827' }}>
-                        {order.amount.toFixed(2)}
-                      </td>
-                      <td className="py-2.5 px-3 text-[12px] text-right" style={{ color: '#6A7282' }}>
-                        {order.date}
-                      </td>
-                      <td className="py-2.5 px-3 text-[13px] text-right font-bold" style={{ color: '#1B2A8C' }}>
-                        {order.id}
+                  {clientOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-4 text-center text-[12px]" style={{ color: '#9CA3AF' }}>
+                        لا توجد طلبات لهذا العميل
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    clientOrders.slice(0, 5).map((order) => (
+                      <tr key={order.id} style={{ borderTop: '1px solid #F3F4F6' }}>
+                        <td className="py-2.5 px-3">
+                          <StatusBadge status={order.status} type="order" />
+                        </td>
+                        <td className="py-2.5 px-3 text-[12px] text-right font-medium" style={{ color: '#111827' }}>
+                          {order.total.toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-3 text-[12px] text-right" style={{ color: '#6A7282' }}>
+                          {formatDate(order.createdAt)}
+                        </td>
+                        <td className="py-2.5 px-3 text-[13px] text-right font-bold" style={{ color: '#1B2A8C' }}>
+                          {order.orderNumber}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
+            )}
 
             {/* Admin note */}
             <div
@@ -271,7 +297,7 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
 
         {/* Footer */}
         <div
-          className="flex items-center justify-between px-5 py-4 border-t"
+          className="flex flex-col-reverse sm:flex-row items-center gap-2 sm:gap-0 justify-between px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
           style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
         >
           <Button
@@ -289,7 +315,7 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
               }
             }}
             disabled={isToggling}
-            className="h-[38px] px-5 text-[13px]"
+            className="h-[38px] px-4 sm:px-5 text-[13px] w-full sm:w-auto"
             style={{
               borderColor: '#EF4444',
               color: '#EF4444',
@@ -302,7 +328,7 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="h-[38px] px-5 text-[13px]"
+            className="h-[38px] px-4 sm:px-5 text-[13px] w-full sm:w-auto"
             style={{
               borderColor: '#E2E4E9',
               color: '#374151',

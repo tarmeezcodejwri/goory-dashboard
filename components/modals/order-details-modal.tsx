@@ -1,6 +1,6 @@
 'use client'
 
-import { X, Printer } from 'lucide-react'
+import { X, Printer, Loader2 } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -24,29 +24,58 @@ interface OrderDetailsModalProps {
 export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDetailsModalProps) {
   const { toast } = useToast()
   const [status, setStatus] = useState<string>('pending')
+  const [cancellationReason, setCancellationReason] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  // Full order with items (list endpoint doesn't include items)
+  const [fullOrder, setFullOrder] = useState<Order | null>(null)
+  const [isFetchingOrder, setIsFetchingOrder] = useState(false)
 
+  // Sync status whenever the passed-in order changes
   useEffect(() => {
     if (order) {
       setStatus(order.status)
+      setFullOrder(null) // reset so we refetch
     }
   }, [order])
 
+  // Fetch full order with items when modal opens
+  useEffect(() => {
+    if (!open || !order) return
+    let cancelled = false
+    setIsFetchingOrder(true)
+    OrderService.getById(order.id)
+      .then((res) => {
+        if (!cancelled && res.success && res.data) {
+          setFullOrder(res.data)
+        }
+      })
+      .catch(() => {
+        // fallback: use the list-level order (no items)
+      })
+      .finally(() => {
+        if (!cancelled) setIsFetchingOrder(false)
+      })
+    return () => { cancelled = true }
+  }, [open, order?.id])
+
   if (!order) return null
 
+  // Use full order if available, otherwise fall back to list-level order
+  const displayOrder = fullOrder ?? order
   const timelineSteps = [
-    { label: 'تم إنشاء الطلب', date: formatDate(order.createdAt), done: true },
-    { label: 'تم تأكيد الدفع', date: order.paymentStatus === 'paid' ? formatDate(order.updatedAt) : 'معلق', done: order.paymentStatus === 'paid' },
-    { label: 'خارج للتوصيل', date: order.status === 'delivered' ? formatDate(order.updatedAt) : 'خلال ٣-٥ أيام', done: order.status === 'delivered' || order.status === 'shipped' },
+    { label: 'تم إنشاء الطلب', date: formatDate(displayOrder.createdAt), done: true },
+    { label: 'تم تأكيد الدفع', date: displayOrder.paymentStatus === 'paid' ? formatDate(displayOrder.updatedAt) : 'معلق', done: displayOrder.paymentStatus === 'paid' },
+    { label: 'خارج للتوصيل', date: displayOrder.status === 'delivered' ? formatDate(displayOrder.updatedAt) : 'خلال ٣-٥ أيام', done: displayOrder.status === 'delivered' || displayOrder.status === 'shipped' },
   ]
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="p-0 overflow-hidden gap-0"
+        className="p-0 overflow-hidden gap-0 flex flex-col max-h-[90vh]"
         style={{
           maxWidth: '800px',
+          width: '95vw',
           borderRadius: '16px',
           boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
         }}
@@ -54,7 +83,7 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-5 py-4 border-b"
+          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
           style={{ borderColor: '#E2E4E9' }}
         >
           <div className="flex items-center gap-2">
@@ -66,7 +95,7 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
             </button>
             <Select value={status} onValueChange={(value) => setStatus(value ?? '')}>
               <SelectTrigger
-                className="h-[32px] px-3 text-[12px] w-auto gap-1"
+                className="h-[32px] px-2 sm:px-3 text-[12px] w-auto gap-1"
                 style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
               >
                 <SelectValue placeholder="اختر الحاله" />
@@ -81,15 +110,15 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
             </Select>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
-              طلب #{order.orderNumber.replace('#', '')}
+            <span className="text-[14px] sm:text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
+              طلب #{displayOrder.orderNumber.replace('#', '')}
             </span>
             <Printer className="h-4 w-4" style={{ color: '#1B2A8C' }} />
           </div>
         </div>
 
-        {/* Two column body */}
-        <div className="grid grid-cols-2 divide-x divide-x-reverse max-h-[70vh] overflow-y-auto" style={{ borderColor: '#E2E4E9' }}>
+        {/* Two column body — stacks on mobile */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse overflow-y-auto flex-1" style={{ borderColor: '#E2E4E9' }}>
           {/* Left: order items + totals */}
           <div className="px-5 py-5 space-y-4">
             <h3 className="text-[14px] font-bold text-right" style={{ color: '#1B2A8C' }}>
@@ -98,6 +127,12 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
 
             {/* Items table */}
             <div className="overflow-hidden rounded-lg" style={{ border: '1px solid #E2E4E9' }}>
+              {isFetchingOrder ? (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="h-5 w-5 animate-spin" style={{ color: '#1B2A8C' }} />
+                  <span className="mr-2 text-[12px]" style={{ color: '#6A7282' }}>جاري تحميل عناصر الطلب...</span>
+                </div>
+              ) : (
               <table className="w-full">
                 <thead style={{ backgroundColor: '#F9FAFB' }}>
                   <tr>
@@ -107,7 +142,14 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
                   </tr>
                 </thead>
                 <tbody>
-                  {order.items.map((item) => (
+                  {displayOrder.items.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="py-4 text-center text-[12px]" style={{ color: '#9CA3AF' }}>
+                        لا توجد عناصر في هذا الطلب
+                      </td>
+                    </tr>
+                  ) : (
+                  displayOrder.items.map((item) => (
                     <tr key={item.id} style={{ borderTop: '1px solid #F3F4F6' }}>
                       <td className="py-2.5 px-3 text-[12px] font-medium text-right" style={{ color: '#111827' }}>
                         {item.total.toFixed(0)} رس
@@ -119,7 +161,6 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
                         <div className="flex items-center gap-2 justify-end">
                           <div className="text-right">
                             <p className="text-[12px] font-medium" style={{ color: '#111827' }}>{item.productName}</p>
-                            <p className="text-[11px]" style={{ color: '#6A7282' }}>أسود / 8-256</p>
                           </div>
                           <div
                             className="w-8 h-8 rounded-lg flex-shrink-0"
@@ -128,9 +169,11 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
+              )}
             </div>
 
             {/* Totals */}
@@ -139,9 +182,9 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
               style={{ border: '1px solid #E2E4E9', backgroundColor: '#FAFAFA' }}
             >
               {[
-                { label: 'المجموع الفرعي', value: `${order.subtotal.toFixed(2)} رس` },
-                { label: 'الشحن', value: `${order.shippingCost.toFixed(2)} رس` },
-                { label: 'الضريبة (%١٥)', value: `${order.tax.toFixed(2)} رس` },
+                { label: 'المجموع الفرعي', value: `${displayOrder.subtotal.toFixed(2)} رس` },
+                { label: 'الشحن', value: `${displayOrder.shippingCost.toFixed(2)} رس` },
+                { label: 'الضريبة (%١٥)', value: `${displayOrder.tax.toFixed(2)} رس` },
               ].map((row) => (
                 <div key={row.label} className="flex items-center justify-between">
                   <span className="text-[12px]" style={{ color: '#374151' }}>{row.value}</span>
@@ -153,7 +196,7 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
                 style={{ borderTop: '1px solid #E2E4E9' }}
               >
                 <span className="text-[14px] font-bold" style={{ color: '#1B2A8C' }}>
-                  {order.total.toFixed(2)} رس
+                  {displayOrder.total.toFixed(2)} رس
                 </span>
                 <span className="text-[13px] font-bold" style={{ color: '#111827' }}>
                   الإجمالي النهائي
@@ -161,12 +204,29 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
               </div>
             </div>
 
+            {/* Cancellation reason — shown when status is cancelled */}
+            {status === 'cancelled' && (
+              <div className="space-y-1">
+                <p className="text-[11px] text-right" style={{ color: '#6A7282' }}>
+                  سبب الإلغاء (اختياري)
+                </p>
+                <Input
+                  value={cancellationReason}
+                  onChange={(e) => setCancellationReason(e.target.value)}
+                  placeholder="أدخل سبب إلغاء الطلب..."
+                  className="text-[12px] h-8"
+                  style={{ border: '1px solid #E2E4E9', borderRadius: '6px', direction: 'rtl' }}
+                />
+              </div>
+            )}
+
             {/* Actions row */}
             <div className="flex gap-2">
               <Button
                 variant="outline"
                 className="flex-1 h-[38px] text-[12px]"
                 style={{ borderColor: '#EF4444', color: '#EF4444', borderRadius: '8px' }}
+                onClick={() => setStatus('cancelled')}
               >
                 إلغاء الطلب
               </Button>
@@ -188,13 +248,10 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
               style={{ border: '1px solid #E2E4E9', backgroundColor: '#FAFAFA' }}
             >
               <h3 className="text-[14px] font-bold text-right" style={{ color: '#111827' }}>
-                {order.customerName}
+                {displayOrder.customerName}
               </h3>
               <p className="text-[12px] text-right" style={{ color: '#6A7282' }}>
-                +966 55 000 0000📞
-              </p>
-              <p className="text-[12px] text-right" style={{ color: '#6A7282' }}>
-                haitham@email.com✉
+                {displayOrder.paymentMethod ? `طريقة الدفع: ${displayOrder.paymentMethod}` : ''}
               </p>
               <Button
                 className="h-[32px] px-4 text-[12px] gap-1"
@@ -213,7 +270,7 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
                 الشحن والتتبع
               </h3>
               <p className="text-[12px] text-right" style={{ color: '#374151' }}>
-                {order.shippingAddress}
+                {displayOrder.shippingAddress || 'لا يوجد عنوان شحن'}
               </p>
               <p className="text-[12px] text-right" style={{ color: '#6A7282' }}>
                 الناقل: OTO Express
@@ -256,25 +313,29 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
 
         {/* Footer */}
         <div
-          className="flex items-center gap-2.5 px-5 py-4 border-t"
+          className="flex flex-col-reverse sm:flex-row items-center gap-2 sm:gap-2.5 px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
           style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
         >
           <Button
             onClick={async () => {
               setIsSaving(true)
               try {
-                await OrderService.updateStatus(order.id, status)
+                await OrderService.updateStatus(
+                  order.id,
+                  status,
+                  status === 'cancelled' && cancellationReason ? cancellationReason : undefined
+                )
                 toast.success('تم تحديث حالة الطلب بنجاح')
                 onSave?.()
                 onOpenChange(false)
               } catch (err: any) {
-                toast.error(err.message || 'فشل تحديث حالة الطلب')
+                toast.error('فشل تحديث حالة الطلب', err.message || 'يرجى المحاولة مرة أخرى')
               } finally {
                 setIsSaving(false)
               }
             }}
             disabled={isSaving}
-            className="h-[38px] px-5 text-[13px] font-medium"
+            className="h-[38px] px-4 sm:px-5 text-[13px] font-medium w-full sm:w-auto"
             style={{ backgroundColor: '#1B2A8C', borderRadius: '8px', color: '#FFFFFF', border: 'none' }}
           >
             {isSaving ? 'جاري الحفظ...' : 'حفظ'}
@@ -282,7 +343,7 @@ export function OrderDetailsModal({ open, onOpenChange, order, onSave }: OrderDe
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="h-[38px] px-5 text-[13px] font-medium"
+            className="h-[38px] px-4 sm:px-5 text-[13px] font-medium w-full sm:w-auto"
             style={{ borderColor: '#E2E4E9', color: '#374151', backgroundColor: '#FFFFFF', borderRadius: '8px' }}
           >
             إغلاق

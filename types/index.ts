@@ -28,6 +28,8 @@ export interface Product {
    siteEnabled?: boolean  // جديد
   appEnabled?: boolean   // جديد
   iconType?: 'phone' | 'file'  // جديد
+  productType?: 'sim' | 'mobile' | 'other'
+  brandId?: string
 }
 
 // ─── Order ───────────────────────────────────────────────────

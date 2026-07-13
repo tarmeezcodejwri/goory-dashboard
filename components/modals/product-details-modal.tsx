@@ -21,9 +21,10 @@ export function ProductDetailsModal({ open, onOpenChange, product }: ProductDeta
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="p-0 overflow-hidden gap-0"
+        className="p-0 overflow-hidden gap-0 flex flex-col"
         style={{
           maxWidth: '760px',
+          width: '95vw',
           borderRadius: '16px',
           boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
         }}
@@ -31,7 +32,7 @@ export function ProductDetailsModal({ open, onOpenChange, product }: ProductDeta
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-5 py-4 border-b"
+          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
           style={{ borderColor: '#E2E4E9' }}
         >
           <button
@@ -46,7 +47,7 @@ export function ProductDetailsModal({ open, onOpenChange, product }: ProductDeta
         </div>
 
         {/* Body */}
-        <div className="flex flex-col md:flex-row max-h-[75vh] overflow-y-auto">
+        <div className="flex flex-col md:flex-row overflow-y-auto flex-1">
           {/* Left: Image + basic info */}
           <div
             className="w-full md:w-64 px-5 py-5 border-b md:border-b-0 md:border-l flex-shrink-0"
@@ -142,7 +143,7 @@ export function ProductDetailsModal({ open, onOpenChange, product }: ProductDeta
 
         {/* Footer */}
         <div
-          className="flex items-center gap-2.5 px-5 py-4 border-t"
+          className="flex items-center gap-2 sm:gap-2.5 px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
           style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
         >
           <Button

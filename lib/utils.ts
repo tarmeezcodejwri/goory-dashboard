@@ -11,16 +11,20 @@ function toArabicDigits(str: string): string {
   return str.replace(/[0-9]/g, d => arabicDigits[parseInt(d, 10)])
 }
 
-export function formatCurrency(value: number): string {
-  const formatted = value.toLocaleString('en-US', {
+export function formatCurrency(value?: number | null): string {
+  const num = typeof value === 'number' ? value : Number(value)
+  const safeNum = isNaN(num) ? 0 : num
+  const formatted = safeNum.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
   return toArabicDigits(formatted) + ' ر.س'
 }
 
-export function formatDate(date: Date | string): string {
+export function formatDate(date?: Date | string | null): string {
+  if (!date) return '-'
   const d = new Date(date)
+  if (isNaN(d.getTime())) return '-'
   const months = [
     'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
     'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
@@ -31,16 +35,20 @@ export function formatDate(date: Date | string): string {
   return `${day} ${month} ${year}`
 }
 
-export function formatDateShort(date: Date | string): string {
+export function formatDateShort(date?: Date | string | null): string {
+  if (!date) return '-'
   const d = new Date(date)
+  if (isNaN(d.getTime())) return '-'
   const day = toArabicDigits(String(d.getDate()).padStart(2, '0'))
   const month = toArabicDigits(String(d.getMonth() + 1).padStart(2, '0'))
   const year = toArabicDigits(String(d.getFullYear()))
   return `${year}/${month}/${day}`
 }
 
-export function formatDateMonthYear(date: Date | string): string {
+export function formatDateMonthYear(date?: Date | string | null): string {
+  if (!date) return '-'
   const d = new Date(date)
+  if (isNaN(d.getTime())) return '-'
   const months = [
     'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
     'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
@@ -54,13 +62,17 @@ export function getInitials(name: string): string {
   return name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()
 }
 
-export function formatNumber(value: number): string {
-  return toArabicDigits(value.toLocaleString('en-US'))
+export function formatNumber(value?: number | null): string {
+  const num = typeof value === 'number' ? value : Number(value)
+  const safeNum = isNaN(num) ? 0 : num
+  return toArabicDigits(safeNum.toLocaleString('en-US'))
 }
 
-export function formatRelativeTime(date: Date | string): string {
+export function formatRelativeTime(date?: Date | string | null): string {
+  if (!date) return '-'
   const now = new Date()
   const then = new Date(date)
+  if (isNaN(then.getTime())) return '-'
   const diffMs = now.getTime() - then.getTime()
   const diffMins = Math.floor(diffMs / 60000)
   const diffHours = Math.floor(diffMs / (60 * 60 * 1000))

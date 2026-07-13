@@ -1,0 +1,401 @@
+/**
+ * api-mappers.ts
+ * ──────────────
+ * Transforms raw API responses (after toCamelCase conversion in api-client)
+ * into the typed models the UI expects.
+ *
+ * WHY: Backend field names don't perfectly match our TypeScript types.
+ * Instead of scattering ad-hoc fixes across every page, we centralise all
+ * normalization here — one function per entity.
+ */
+
+import type {
+  Product,
+  Order,
+  OrderItem,
+  Customer,
+  Category,
+  Brand,
+  Review,
+  ReviewReply,
+  Coupon,
+  Banner,
+  Notification,
+} from '@/types';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+const num = (v: unknown): number => parseFloat(String(v ?? 0)) || 0;
+const str = (v: unknown): string => (v == null ? '' : String(v));
+const bool = (v: unknown): boolean => Boolean(v);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Product
+// API returns: nameAr, nameEn, basePrice, costPrice, salePrice, isOnSale,
+//   effectivePrice, quantity, primaryImageUrl, activeOnApp, activeOnWebsite,
+//   sku, barcode, brand{}, category{nameAr,nameEn,...}, productType
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapProduct(raw: any): Product {
+  const category = raw.category ?? {};
+  const categoryName =
+    str(category.nameAr) ||
+    str(category.nameEn) ||
+    str(category.name) ||
+    str(raw.categoryName) ||
+    '';
+
+  const isActive = bool(raw.activeOnApp) || bool(raw.activeOnWebsite);
+  const status: Product['status'] = isActive ? 'active' : 'inactive';
+  const name = str(raw.nameAr) || str(raw.nameEn) || str(raw.name) || '';
+  const price = num(raw.effectivePrice ?? raw.basePrice ?? raw.price);
+
+  return {
+    id: str(raw.id),
+    name,
+    description: str(raw.description),
+    price,
+    compareAtPrice: raw.salePrice ? num(raw.salePrice) : undefined,
+    cost: num(raw.costPrice ?? raw.cost),
+    sku: str(raw.sku),
+    stock: num(raw.quantity ?? raw.stock),
+    lowStockThreshold: num(raw.lowStockThreshold ?? 10),
+    categoryId: str(raw.categoryId ?? category.id ?? ''),
+    categoryName,
+    image: str(raw.primaryImageUrl ?? raw.image ?? ''),
+    images: arr<string>(raw.images),
+    status,
+    isFeatured: bool(raw.isFeatured),
+    tags: arr<string>(raw.tags),
+    weight: raw.weight != null ? num(raw.weight) : undefined,
+    createdAt: new Date(raw.createdAt ?? Date.now()),
+    updatedAt: new Date(raw.updatedAt ?? Date.now()),
+    siteEnabled: bool(raw.activeOnWebsite ?? raw.siteEnabled),
+    appEnabled: bool(raw.activeOnApp ?? raw.appEnabled),
+    iconType: str(raw.productType) === 'mobile' ? 'phone' : 'file',
+    productType: str(raw.productType || 'other') as 'sim' | 'mobile' | 'other',
+    brandId: str(raw.brandId ?? raw.brand?.id ?? ''),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Order Item
+// API returns: productId, optionId, productName, brandName, primaryImage,
+//   skuSnapshot, unitPrice, quantity, totalAmount
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapOrderItem(raw: any): OrderItem {
+  return {
+    id: str(raw.id),
+    productId: str(raw.productId),
+    productName: str(raw.productName),
+    quantity: num(raw.quantity),
+    price: num(raw.unitPrice ?? raw.price),
+    total: num(raw.totalAmount ?? raw.total),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Order
+// API list: orderNumber, clientName, clientPhone, shippingAddress,
+//   paymentMethodName, subtotal, discountAmount, totalAmount,
+//   paymentStatus, orderStatus, salesChannel, cancellationReason, createdAt
+// API show: + items[]
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapOrder(raw: any): Order {
+  const rawStatus = str(raw.orderStatus ?? raw.status ?? 'pending');
+  const mappedStatus: Order['status'] =
+    rawStatus === 'confirmed' ? 'processing' : _mapOrderStatus(rawStatus);
+
+  return {
+    id: str(raw.id),
+    orderNumber: str(raw.orderNumber),
+    customerName: str(raw.clientName ?? raw.customerName ?? ''),
+    customerId: str(raw.clientId ?? raw.customerId ?? ''),
+    items: arr<OrderItem>(raw.items).map(mapOrderItem),
+    subtotal: num(raw.subtotal),
+    tax: num(raw.tax ?? 0),
+    shippingCost: num(raw.shippingCost ?? 0),
+    discount: num(raw.discountAmount ?? raw.discount ?? 0),
+    total: num(raw.totalAmount ?? raw.total),
+    status: mappedStatus,
+    paymentStatus: (raw.paymentStatus ?? 'pending') as Order['paymentStatus'],
+    paymentMethod: str(raw.paymentMethodName ?? raw.paymentMethod ?? ''),
+    shippingAddress: str(raw.shippingAddress ?? ''),
+    notes: raw.notes ? str(raw.notes) : undefined,
+    trackingNumber: raw.trackingNumber ? str(raw.trackingNumber) : undefined,
+    itemsCount: num(raw.itemsCount ?? arr(raw.items).length),
+    date: new Date(raw.createdAt ?? Date.now()),
+    createdAt: new Date(raw.createdAt ?? Date.now()),
+    updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),
+  };
+}
+
+function _mapOrderStatus(status: string): Order['status'] {
+  const valid: Order['status'][] = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+  return valid.includes(status as Order['status'])
+    ? (status as Order['status'])
+    : 'pending';
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Customer
+// API returns: name, phone, email, imageUrl, isActive,
+//   totalOrders, walletBalance, createdAt
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapCustomer(raw: any): Customer {
+  const status: Customer['status'] = bool(raw.isActive) ? 'active' : 'inactive';
+
+  return {
+    id: str(raw.id),
+    name: str(raw.name),
+    email: str(raw.email ?? ''),
+    phone: str(raw.phone ?? ''),
+    avatar: raw.imageUrl ? str(raw.imageUrl) : undefined,
+    addresses: arr(raw.addresses),
+    ordersCount: num(raw.totalOrders ?? raw.ordersCount ?? 0),
+    totalSpent: num(raw.totalSpent ?? raw.walletBalance ?? 0),
+    averageOrderValue: num(raw.averageOrderValue ?? 0),
+    lastOrderDate: raw.lastOrderDate ? new Date(raw.lastOrderDate) : undefined,
+    status,
+    notes: raw.notes ? str(raw.notes) : undefined,
+    tags: arr<string>(raw.tags),
+    createdAt: new Date(raw.createdAt ?? Date.now()),
+    updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Category
+// API returns: nameAr, nameEn, imageUrl, parentId, isActive,
+//   displayOrder, children
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapCategory(raw: any): Category & { isActive: boolean; iconType: 'phone' | 'file' } {
+  return {
+    id: str(raw.id),
+    name: str(raw.nameAr) || str(raw.nameEn) || str(raw.name) || '',
+    description: str(raw.description ?? ''),
+    image: str(raw.imageUrl ?? raw.image ?? ''),
+    order: num(raw.displayOrder ?? raw.order ?? 0),
+    productsCount: num(raw.productsCount ?? 0),
+    createdAt: new Date(raw.createdAt ?? Date.now()),
+    isActive: bool(raw.isActive ?? true),
+    iconType: 'file',
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Brand
+// API returns: name, logoUrl, (no description/status from list)
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapBrand(raw: any): Brand {
+  return {
+    id: str(raw.id),
+    name: str(raw.name),
+    description: raw.description ? str(raw.description) : undefined,
+    logo: raw.logoUrl ? str(raw.logoUrl) : raw.logo ? str(raw.logo) : undefined,
+    status: bool(raw.isActive ?? true) ? 'active' : 'inactive',
+    createdAt: new Date(raw.createdAt ?? Date.now()),
+    updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Review
+// API returns: reviewer{name}, product{id,nameEn,nameAr},
+//   rating, content, status, reply{id,content,createdAt}, createdAt
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapReview(raw: any): Review {
+  const reviewer = raw.reviewer ?? {};
+  const product = raw.product ?? {};
+  const reply = raw.reply ?? null;
+
+  let mappedReply: ReviewReply | undefined;
+  if (reply) {
+    mappedReply = {
+      id: str(reply.id),
+      text: str(reply.content ?? reply.text ?? ''),
+      repliedBy: str(reply.repliedBy ?? 'الإدارة'),
+      repliedAt: new Date(reply.createdAt ?? Date.now()),
+    };
+  }
+
+  return {
+    id: str(raw.id),
+    productId: str(product.id ?? raw.productId ?? ''),
+    productName:
+      str(product.nameAr) || str(product.nameEn) || str(raw.productName) || '',
+    productImage: str(raw.productImage ?? product.imageUrl ?? ''),
+    customerId: str(reviewer.id ?? raw.customerId ?? ''),
+    customerName: str(reviewer.name ?? raw.customerName ?? ''),
+    rating: num(raw.rating),
+    title: str(raw.title ?? ''),
+    comment: str(raw.content ?? raw.comment ?? ''),
+    isVerifiedPurchase: bool(raw.isVerifiedPurchase),
+    helpful: num(raw.helpful),
+    notHelpful: num(raw.notHelpful),
+    reply: mappedReply,
+    status: (raw.status ?? 'pending') as Review['status'],
+    createdAt: new Date(raw.createdAt ?? Date.now()),
+    updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Coupon
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapCoupon(raw: any): Coupon {
+  const isAct = raw.isActive !== false;
+  return {
+    id: str(raw.id),
+    code: str(raw.code),
+    description: raw.description ? str(raw.description) : undefined,
+    discountType: raw.type === 'amount' ? 'fixed' : 'percentage',
+    discountValue: num(raw.value ?? 0),
+    minOrderValue: num(raw.minOrderAmount ?? 0),
+    usageLimit: raw.usageLimit ? num(raw.usageLimit) : undefined,
+    usageCount: num(raw.usageCount ?? 0),
+    validFrom: new Date(raw.startDate ?? Date.now()),
+    validUntil: new Date(raw.expireAt ?? Date.now()),
+    status: isAct ? 'active' : 'inactive',
+    createdAt: new Date(raw.createdAt ?? Date.now()),
+    updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Banner
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapBanner(raw: any): Banner {
+  return {
+    id: str(raw.id),
+    title: str(raw.title ?? ''),
+    image: str(raw.imageUrl ?? raw.image ?? ''),
+    link: str(raw.link ?? raw.url ?? ''),
+    order: num(raw.order ?? raw.displayOrder ?? 0),
+    status: bool(raw.isActive ?? (raw.status === 'active')) ? 'active' : 'inactive',
+    createdAt: new Date(raw.createdAt ?? Date.now()),
+    updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Notification
+// API: title, content (not message)
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapNotification(raw: any): Notification {
+  return {
+    id: str(raw.id),
+    title: str(raw.title),
+    message: str(raw.content ?? raw.message ?? ''),
+    type: (raw.type ?? 'push') as Notification['type'],
+    status: (raw.status ?? 'active') as Notification['status'],
+    scheduledAt: raw.scheduledAt ? new Date(raw.scheduledAt) : undefined,
+    createdAt: new Date(raw.createdAt ?? Date.now()),
+    updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Dashboard Stats
+// API: { orders:{active_count, total_revenue, pending_count},
+//        clients:{active_count}, inventory:{total_quantity},
+//        sales_breakdown:{by_product[], by_category[]},
+//        conversion_rate, recent_orders[] }
+// ─────────────────────────────────────────────────────────────────────────────
+export interface DashboardStats {
+  totalOrders: number;
+  pendingOrders: number;
+  totalRevenue: number;
+  activeClients: number;
+  totalInventory: number;
+  conversionRate: number;
+  recentOrders: Order[];
+  salesByProduct: Array<{
+    productId: string;
+    productName: string;
+    orderCount: number;
+    revenue: number;
+  }>;
+  salesByCategory: Array<{
+    categoryId: string;
+    categoryName: string;
+    orderCount: number;
+    revenue: number;
+  }>;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapDashboardStats(raw: any): DashboardStats {
+  const orders = raw.orders ?? {};
+  const clients = raw.clients ?? {};
+  const inventory = raw.inventory ?? {};
+  const salesBreakdown = raw.salesBreakdown ?? {};
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const recentOrders: Order[] = arr<any>(raw.recentOrders).map((o: any) => ({
+    id: str(o.id),
+    orderNumber: str(o.orderNumber ?? `#${o.id}`),
+    customerName: str(o.client?.name ?? o.clientName ?? ''),
+    customerId: str(o.client?.id ?? o.clientId ?? ''),
+    items: [],
+    subtotal: 0,
+    tax: 0,
+    shippingCost: 0,
+    discount: 0,
+    total: num(o.total ?? o.totalAmount ?? 0),
+    status: _mapOrderStatus(str(o.status ?? o.orderStatus ?? 'pending')),
+    paymentStatus: 'pending' as Order['paymentStatus'],
+    paymentMethod: '',
+    shippingAddress: '',
+    itemsCount: 0,
+    date: new Date(o.createdAt ?? Date.now()),
+    createdAt: new Date(o.createdAt ?? Date.now()),
+    updatedAt: new Date(o.createdAt ?? Date.now()),
+  }));
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const salesByProduct = arr<any>(salesBreakdown.byProduct).map((p: any) => ({
+    productId: str(p.productId),
+    productName:
+      (p.productName && typeof p.productName === 'object'
+        ? str(p.productName.ar) || str(p.productName.en)
+        : str(p.productName)) || '',
+    orderCount: num(p.orderCount),
+    revenue: num(p.revenue),
+  }));
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const salesByCategory = arr<any>(salesBreakdown.byCategory).map((c: any) => ({
+    categoryId: str(c.categoryId),
+    categoryName:
+      (c.categoryName && typeof c.categoryName === 'object'
+        ? str(c.categoryName.ar) || str(c.categoryName.en)
+        : str(c.categoryName)) || '',
+    orderCount: num(c.orderCount),
+    revenue: num(c.revenue),
+  }));
+
+  return {
+    totalOrders: num(orders.activeCount ?? 0),
+    pendingOrders: num(orders.pendingCount ?? 0),
+    totalRevenue: num(orders.totalRevenue ?? 0),
+    activeClients: num(clients.activeCount ?? 0),
+    totalInventory: num(inventory.totalQuantity ?? 0),
+    conversionRate: num(raw.conversionRate ?? 0),
+    recentOrders,
+    salesByProduct,
+    salesByCategory,
+  };
+}

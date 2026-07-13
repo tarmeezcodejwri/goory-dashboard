@@ -57,9 +57,10 @@ export function TermModal({ open, onOpenChange, initialData, onSave }: TermModal
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="p-0 overflow-hidden gap-0"
+        className="p-0 overflow-hidden gap-0 flex flex-col"
         style={{
           maxWidth: '560px',
+          width: '95vw',
           borderRadius: '16px',
           boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
         }}
@@ -67,7 +68,7 @@ export function TermModal({ open, onOpenChange, initialData, onSave }: TermModal
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-5 py-4 border-b"
+          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
           style={{ borderColor: '#E2E4E9' }}
         >
           <button
@@ -83,8 +84,8 @@ export function TermModal({ open, onOpenChange, initialData, onSave }: TermModal
         </div>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)}>
-            <div className="px-5 py-5 space-y-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col flex-1 overflow-hidden">
+            <div className="px-4 sm:px-5 py-4 sm:py-5 space-y-4 overflow-y-auto flex-1">
               <FormField
                 control={form.control}
                 name="key"
@@ -178,7 +179,7 @@ export function TermModal({ open, onOpenChange, initialData, onSave }: TermModal
 
             {/* Footer */}
             <div
-              className="flex items-center gap-2.5 px-5 py-4 border-t"
+              className="flex flex-col-reverse sm:flex-row items-center gap-2 sm:gap-2.5 px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
               style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
             >
               <Button

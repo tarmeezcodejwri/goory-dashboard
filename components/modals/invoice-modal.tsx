@@ -21,8 +21,10 @@ export function InvoiceModal({ open, onOpenChange, order }: InvoiceModalProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="max-w-[560px] p-0 overflow-hidden"
+        className="p-0 overflow-hidden flex flex-col"
         style={{
+          maxWidth: '560px',
+          width: '95vw',
           borderRadius: '16px',
           boxShadow: '0px 12px 48px rgba(0, 0, 0, 0.2)',
         }}
@@ -30,7 +32,7 @@ export function InvoiceModal({ open, onOpenChange, order }: InvoiceModalProps) {
       >
         {/* ===== MODAL HEADER ===== */}
         <div
-          className="flex items-center justify-between px-5 py-4 border-b"
+          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
           style={{ borderColor: '#E2E4E9' }}
         >
           {/* Title */}
@@ -52,7 +54,7 @@ export function InvoiceModal({ open, onOpenChange, order }: InvoiceModalProps) {
         </div>
 
         {/* ===== INVOICE CONTENT ===== */}
-        <div className="px-5 py-5">
+        <div className="px-4 sm:px-5 py-4 sm:py-5 overflow-y-auto flex-1">
           {/* Invoice Border Container */}
           <div
             className="rounded-lg p-5"
@@ -250,7 +252,7 @@ export function InvoiceModal({ open, onOpenChange, order }: InvoiceModalProps) {
 
         {/* ===== FOOTER ACTIONS ===== */}
         <div
-          className="flex items-center justify-end gap-2.5 px-5 py-4 border-t"
+          className="flex items-center justify-end gap-2 sm:gap-2.5 px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
           style={{ backgroundColor: '#F9FAFB', borderColor: '#E2E4E9' }}
         >
           {/* Print Button */}

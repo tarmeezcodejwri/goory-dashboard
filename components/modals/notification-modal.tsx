@@ -67,30 +67,33 @@ export function NotificationModal({ open, onOpenChange, initialData, onSave }: N
   }, [open, initialData, form])
 
   const onSubmit = async (data: NotificationFormData) => {
+    // ❌ PUT /notifications/{id} does not exist on backend — only POST /notifications is supported
+    if (initialData?.id) {
+      toast.info(
+        'تعديل الإشعارات غير مدعوم حالياً',
+        'يُرجى حذف الإشعار وإعادة إنشائه بالبيانات الجديدة.'
+      )
+      return
+    }
+
     setIsLoading(true)
     try {
-      if (initialData?.id) {
-        await NotificationService.update(initialData.id, {
-          title: data.title,
-          message: data.message,
-          type: data.type,
-          status: data.status,
-        })
-        toast.success('تم تحديث الإشعار بنجاح')
-      } else {
-        await NotificationService.create({
-          title: data.title,
-          message: data.message,
-          type: data.type,
-          status: data.status,
-        })
-        toast.success('تم إضافة الإشعار بنجاح')
-      }
+      // NotificationService.create() maps payload.message → "content" internally
+      await NotificationService.create({
+        title: data.title,
+        message: data.message, // ✅ service maps this to "content" for the backend
+        type: data.type,
+        status: data.status,
+      })
+      toast.success('تم إضافة الإشعار بنجاح')
       onSave?.(data)
       onOpenChange(false)
       form.reset()
     } catch (err: any) {
-      toast.error(err.message || 'حدث خطأ أثناء حفظ الإشعار')
+      toast.error(
+        'فشل في إرسال الإشعار',
+        err.message || 'يرجى التحقق من البيانات والمحاولة مرة أخرى'
+      )
     } finally {
       setIsLoading(false)
     }
@@ -101,9 +104,10 @@ export function NotificationModal({ open, onOpenChange, initialData, onSave }: N
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="p-0 overflow-hidden gap-0"
+        className="p-0 overflow-hidden gap-0 flex flex-col"
         style={{
           maxWidth: '512px',
+          width: '95vw',
           borderRadius: '16px',
           boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
         }}
@@ -111,7 +115,7 @@ export function NotificationModal({ open, onOpenChange, initialData, onSave }: N
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-5 py-4 border-b"
+          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
           style={{ borderColor: '#E2E4E9' }}
         >
           <button
@@ -123,14 +127,14 @@ export function NotificationModal({ open, onOpenChange, initialData, onSave }: N
           <div className="flex items-center gap-2">
             <Bell className="h-4 w-4" style={{ color: '#1B2A8C' }} />
             <span className="text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
-              {initialData?.id ? 'تعديل الإشعار' : 'إضافة إشعار جديد'}
+              إضافة إشعار جديد
             </span>
           </div>
         </div>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)}>
-            <div className="px-5 py-5 space-y-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col flex-1 overflow-hidden">
+            <div className="px-4 sm:px-5 py-4 sm:py-5 space-y-4 overflow-y-auto flex-1">
               {/* Title */}
               <FormField
                 control={form.control}
@@ -275,7 +279,7 @@ export function NotificationModal({ open, onOpenChange, initialData, onSave }: N
 
             {/* Footer */}
             <div
-              className="flex items-center gap-2.5 px-5 py-4 border-t"
+              className="flex flex-col-reverse sm:flex-row items-center gap-2 sm:gap-2.5 px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
               style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
             >
               <Button

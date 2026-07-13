@@ -287,16 +287,16 @@ export default function ReportsPage() {
         const res = await DashboardService.getStats()
         if (res.success && res.data) {
           const d = res.data
-          const sales = d.totalSales ?? 42850
+          const sales = d.totalRevenue ?? 42850
           setStats({
             totalSales: sales,
-            totalSalesChange: d.totalSalesChange ?? 12.5,
-            netSales: Math.round(sales * 0.85 * 100) / 100, // Assume 15% VAT
-            netSalesChange: d.totalSalesChange ?? 10.2,
+            totalSalesChange: 0,
+            netSales: Math.round(sales * 0.85 * 100) / 100,
+            netSalesChange: 0,
             taxCollected: Math.round(sales * 0.15 * 100) / 100,
-            taxCollectedChange: d.totalSalesChange ?? 12.5,
+            taxCollectedChange: 0,
             totalOrders: d.totalOrders ?? 1240,
-            totalOrdersChange: d.totalOrdersChange ?? -2.1
+            totalOrdersChange: 0
           })
         }
       } catch (err) {

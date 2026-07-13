@@ -1,13 +1,11 @@
 'use client'
 
 import { useState, useCallback, useEffect } from 'react'
-import { Plus, Bell, Mail, Smartphone, MessageSquare, Loader2 } from 'lucide-react'
+import { Plus, Bell, Mail, Smartphone, MessageSquare, Loader2, Info } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { PageHeader } from '@/components/layout/page-header'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { NotificationModal } from '@/components/modals/notification-modal'
-import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
 import { useToast } from '@/hooks/use-toast'
 import { NotificationService } from '@/lib/api-services'
 import type { NotificationType, NotificationStatus } from '@/types'
@@ -32,14 +30,8 @@ const typeConfig: Record<NotificationType, { icon: typeof Bell; label: string; c
 // ============ Notification Card Component ============
 function NotificationCard({
   notification,
-  onToggle,
-  onEdit,
-  onDelete,
 }: {
   notification: NotificationItem
-  onToggle: () => void
-  onEdit: () => void
-  onDelete: () => void
 }) {
   const config = typeConfig[notification.type]
   const TypeIcon = config.icon
@@ -80,9 +72,8 @@ function NotificationCard({
         </div>
       </div>
 
-      {/* Left: Actions */}
-      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 mr-0 sm:mr-3">
-        {/* Status Badge */}
+      {/* Left: Status Badge */}
+      <div className="flex items-center gap-2 shrink-0">
         <span
           className="text-[10px] font-medium px-2 py-0.5 rounded-full"
           style={{
@@ -90,41 +81,8 @@ function NotificationCard({
             color: notification.status === 'active' ? '#166534' : '#92400E',
           }}
         >
-          {notification.status === 'active' ? 'مفعّل' : 'متوقف'}
+          {notification.status === 'active' ? 'مُرسَل' : 'متوقف'}
         </span>
-
-        {/* Toggle */}
-        <Switch
-          checked={notification.status === 'active'}
-          onCheckedChange={onToggle}
-          className="data-checked:bg-[#1B2A8C]"
-        />
-
-        {/* Edit Button */}
-        <button
-          className="rounded-lg border px-3 py-1.5 text-[10px] font-normal hover:bg-[#1B2A8C] hover:text-white transition-colors"
-          style={{
-            borderColor: '#1B2A8C',
-            color: '#1B2A8C',
-            backgroundColor: '#FFFFFF',
-          }}
-          onClick={onEdit}
-        >
-          تعديل
-        </button>
-
-        {/* Delete Button */}
-        <button
-          className="rounded-lg border px-3 py-1.5 text-[10px] font-normal hover:bg-[#962616] hover:text-white transition-colors"
-          style={{
-            borderColor: '#962616',
-            color: '#962616',
-            backgroundColor: '#FFFFFF',
-          }}
-          onClick={onDelete}
-        >
-          حذف
-        </button>
       </div>
     </div>
   )
@@ -138,8 +96,6 @@ export default function NotificationsPage() {
 
   // ── Modal state ──────────────────────────────────────────
   const [notificationModalOpen, setNotificationModalOpen] = useState(false)
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
-  const [selectedNotification, setSelectedNotification] = useState<NotificationItem | null>(null)
 
   const fetchNotifications = useCallback(async () => {
     setIsLoading(true)
@@ -164,63 +120,15 @@ export default function NotificationsPage() {
   }, [fetchNotifications])
 
   const openAddModal = () => {
-    setSelectedNotification(null)
     setNotificationModalOpen(true)
-  }
-
-  const openEditModal = (notification: NotificationItem) => {
-    setSelectedNotification(notification)
-    setNotificationModalOpen(true)
-  }
-
-  const openDeleteModal = (notification: NotificationItem) => {
-    setSelectedNotification(notification)
-    setDeleteModalOpen(true)
   }
 
   const handleNotificationSave = () => {
     setNotificationModalOpen(false)
-    setSelectedNotification(null)
     fetchNotifications()
   }
 
-  const handleDeleteConfirm = async () => {
-    if (selectedNotification) {
-      try {
-        await NotificationService.delete(selectedNotification.id)
-        toast.success('تم حذف الإشعار بنجاح')
-        fetchNotifications()
-      } catch (err: any) {
-        toast.error('فشل حذف الإشعار', err.message || 'يرجى المحاولة مرة أخرى')
-      }
-    }
-    setDeleteModalOpen(false)
-    setSelectedNotification(null)
-  }
-
-  const toggleNotification = async (id: string) => {
-    const notif = notifications.find((n) => n.id === id)
-    if (!notif) return
-    const nextStatus = notif.status === 'active' ? 'paused' : 'active'
-
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, status: nextStatus } : n))
-    )
-
-    try {
-      await NotificationService.update(id, { status: nextStatus })
-      toast.success('تم تحديث حالة الإشعار بنجاح')
-    } catch (err: any) {
-      // Revert local status on failure
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, status: notif.status } : n))
-      )
-      toast.error('فشل تحديث حالة الإشعار', err.message || 'يرجى المحاولة مرة أخرى')
-    }
-  }
-
   // ── Stats ────────────────────────────────────────────────
-  const activeCount = notifications.filter((n) => n.status === 'active').length
   const emailCount = notifications.filter((n) => n.type === 'email').length
   const pushCount = notifications.filter((n) => n.type === 'push').length
   const smsCount = notifications.filter((n) => n.type === 'sms').length
@@ -232,7 +140,17 @@ export default function NotificationsPage() {
         <PageHeader
           title="الإشعارات"
           breadcrumb="الرئيسية / الإعدادات / الإشعارات"
+          description="إرسال إشعارات جديدة للعملاء عبر الدفع أو البريد أو الرسائل"
         />
+
+        {/* ===== BACKEND CAPABILITY NOTE ===== */}
+        <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
+          <Info className="h-4 w-4 shrink-0 text-blue-500 mt-0.5" />
+          <p className="text-[12px] text-blue-700 leading-relaxed">
+            الخادم يدعم <strong>إنشاء الإشعارات فقط</strong>. لا تتوفر نقاط نهاية لتعديل أو حذف
+            الإشعارات بعد إرسالها. سجلّ الإشعارات المرسلة يظهر أدناه.
+          </p>
+        </div>
 
         {/* ===== STATS ROW ===== */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -268,18 +186,15 @@ export default function NotificationsPage() {
           })}
         </div>
 
-        {/* ===== ACTION LINK ===== */}
-        <div className="flex items-center justify-start gap-2">
-          <Bell className="h-4 w-4" style={{ color: '#000000' }} />
-          <span className="text-[13px]" style={{ color: '#000000' }}>
-            إدارة الإشعارات ({activeCount} مفعّل)
-          </span>
-        </div>
-
         {/* ===== NOTIFICATIONS LIST ===== */}
         {isLoading ? (
           <div className="flex h-40 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-[#1B2A8C]" />
+          </div>
+        ) : notifications.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-40 gap-2">
+            <Bell className="h-8 w-8 text-slate-300" />
+            <p className="text-sm text-slate-500">لا توجد إشعارات مُرسَلة بعد</p>
           </div>
         ) : (
           <div className="flex flex-col gap-3">
@@ -287,9 +202,6 @@ export default function NotificationsPage() {
               <NotificationCard
                 key={notification.id}
                 notification={notification}
-                onToggle={() => toggleNotification(notification.id)}
-                onEdit={() => openEditModal(notification)}
-                onDelete={() => openDeleteModal(notification)}
               />
             ))}
           </div>
@@ -302,38 +214,18 @@ export default function NotificationsPage() {
           onClick={openAddModal}
         >
           <Plus className="w-3 h-3 ms-2" />
-          إضافة إشعار
+          إرسال إشعار جديد
         </Button>
       </div>
 
-      {/* ===== ADD/EDIT MODAL ===== */}
+      {/* ===== ADD MODAL ===== */}
       <NotificationModal
         open={notificationModalOpen}
         onOpenChange={(open: boolean) => {
           setNotificationModalOpen(open)
-          if (!open) setSelectedNotification(null)
         }}
-        initialData={
-          selectedNotification
-            ? {
-                id: selectedNotification.id,
-                title: selectedNotification.title,
-                message: selectedNotification.message,
-                type: selectedNotification.type,
-                status: selectedNotification.status,
-              }
-            : undefined
-        }
+        initialData={undefined}
         onSave={handleNotificationSave}
-      />
-
-      {/* ===== DELETE MODAL ===== */}
-      <DeleteConfirmModal
-        open={deleteModalOpen}
-        onOpenChange={setDeleteModalOpen}
-        title="تأكيد حذف الإشعار"
-        itemName={selectedNotification?.title ?? ''}
-        onConfirm={handleDeleteConfirm}
       />
     </DashboardShell>
   )

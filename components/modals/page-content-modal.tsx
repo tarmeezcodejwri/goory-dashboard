@@ -74,9 +74,10 @@ export function PageContentModal({ open, onOpenChange, initialData, onSave }: Pa
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="p-0 overflow-hidden gap-0"
+        className="p-0 overflow-hidden gap-0 flex flex-col"
         style={{
           maxWidth: '640px',
+          width: '95vw',
           borderRadius: '16px',
           boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
         }}
@@ -84,7 +85,7 @@ export function PageContentModal({ open, onOpenChange, initialData, onSave }: Pa
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-5 py-4 border-b"
+          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
           style={{ borderColor: '#E2E4E9' }}
         >
           <div className="flex items-center gap-1.5">
@@ -96,8 +97,8 @@ export function PageContentModal({ open, onOpenChange, initialData, onSave }: Pa
         </div>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)}>
-            <div className="px-5 py-5 space-y-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col flex-1 overflow-hidden">
+            <div className="px-4 sm:px-5 py-4 sm:py-5 space-y-4 overflow-y-auto flex-1">
               {/* Rich text editor */}
               <FormField
                 control={form.control}
@@ -120,7 +121,7 @@ export function PageContentModal({ open, onOpenChange, initialData, onSave }: Pa
 
             {/* Footer */}
             <div
-              className="flex items-center gap-2.5 px-5 py-4 border-t"
+              className="flex items-center gap-2 sm:gap-2.5 px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
               style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
             >
               <Button

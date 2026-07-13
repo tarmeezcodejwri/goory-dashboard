@@ -29,34 +29,45 @@ export default function DashboardPage() {
   })
 
   useEffect(() => {
+    let cancelled = false
     async function loadStats() {
       try {
         const res = await DashboardService.getStats()
+        if (cancelled) return
         if (res.success && res.data) {
           const d = res.data
           setStats({
-            conversionRate: d.conversionRate !== undefined ? `${d.conversionRate}%` : '0%',
-            conversionRateChange: d.conversionRateChange ?? 0,
-            newCustomers: d.newCustomers !== undefined ? String(d.newCustomers) : '0',
-            newCustomersChange: d.newCustomersChange ?? 0,
-            totalOrders: d.totalOrders !== undefined ? String(d.totalOrders) : '0',
-            totalOrdersChange: d.totalOrdersChange ?? 0,
-            totalSales: d.totalSales !== undefined ? `${d.totalSales} ر.س` : '0 ر.س',
-            totalSalesChange: d.totalSalesChange ?? 0,
+            conversionRate: d.conversionRate !== undefined
+              ? `${(d.conversionRate * 100).toFixed(1)}%`
+              : '0%',
+            conversionRateChange: 0,
+            newCustomers: String(d.activeClients ?? 0),
+            newCustomersChange: 0,
+            totalOrders: String(d.totalOrders ?? 0),
+            totalOrdersChange: 0,
+            totalSales: d.totalRevenue !== undefined
+              ? `${Number(d.totalRevenue).toLocaleString('ar-SA')} ر.س`
+              : '0 ر.س',
+            totalSalesChange: 0,
             recentOrders: d.recentOrders ?? [],
-            lowStockAlerts: d.lowStockAlerts ?? [],
+            lowStockAlerts: [],
           })
         } else {
           toast.error('حدث خطأ أثناء تحميل بيانات لوحة التحكم', res.message || 'فشل الاتصال بالخادم')
         }
       } catch (err: any) {
-        toast.error('فشل تحميل إحصائيات لوحة التحكم', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
+        if (!cancelled) {
+          toast.error('فشل تحميل إحصائيات لوحة التحكم', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
+        }
       } finally {
-        setIsLoading(false)
+        if (!cancelled) setIsLoading(false)
       }
     }
     loadStats()
-  }, [toast])
+    return () => { cancelled = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []) // ✅ run once on mount — toast is stable via useMemo
+
 
   if (isLoading) {
     return (
