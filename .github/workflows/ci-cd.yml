@@ -37,7 +37,10 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT || 22 }}
           script: |
+            set -e
             cd ${{ secrets.DASHBOARD_PATH }}
             git pull origin master
-            docker compose up -d --build
+            cd ${{ secrets.API_PATH }}
+            docker compose build frontend
+            docker compose up -d frontend
             docker image prune -f
