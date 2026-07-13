@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X, Plus, Trash2, Bold, Italic, Heading1, Heading2, Pilcrow, ImageIcon } from 'lucide-react'
+import { X, Plus, Trash2, ImageIcon, Loader2 } from 'lucide-react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Form, FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form'
@@ -25,15 +25,19 @@ const productSchema = z.object({
   productType: z.enum(['sim', 'mobile', 'other']),
   categoryId: z.string().min(1, 'الفئة مطلوبة'),
   brandId: z.string().min(1, 'العلامة التجارية مطلوبة'),
-  // Badges
+  // Badges — UI checkboxes mapped to generic backend badge objects
   badgeBestSeller: z.boolean(),
   badgeNewArrival: z.boolean(),
   badgeRecommended: z.boolean(),
-  badgeCustomText: z.string(),
-  // Highlights
-  highlight1Text: z.string(),
+  badgeCustomTextAr: z.string(),
+  badgeCustomTextEn: z.string(),
+  // Highlights — backend stores text_ar, text_en, sort_order (no icon column)
+  // We merge the icon emoji into text_ar as a prefix for a richer display
+  highlight1TextAr: z.string(),
+  highlight1TextEn: z.string(),
   highlight1Icon: z.string(),
-  highlight2Text: z.string(),
+  highlight2TextAr: z.string(),
+  highlight2TextEn: z.string(),
   highlight2Icon: z.string(),
   // Pricing
   basePrice: z.number().min(0, 'السعر الأساسي يجب أن يكون صفراً أو أكثر'),
@@ -44,15 +48,19 @@ const productSchema = z.object({
   sku: z.string().optional(),
   barcode: z.string().optional(),
   quantity: z.number().int().min(0, 'الكمية يجب أن تكون صفراً أو أكثر'),
-  hasShipping: z.boolean(),
+  // Correct backend fields (was incorrectly merged into one "hasShipping")
+  hasExtraSim: z.boolean(),
+  requiresShipping: z.boolean(),
 })
 
 type ProductFormData = z.infer<typeof productSchema>
 
+// Variant maps to ProductOption on the backend
 interface Variant {
-  id: string
-  type: string
-  priceModifier: number
+  id: string       // local UI id (may be temp)
+  backendId?: string // set when loaded from backend
+  name: string     // backend field: name
+  price: number    // backend field: price (absolute, not modifier)
   quantity: number
 }
 
@@ -61,6 +69,22 @@ interface ProductModalProps {
   onOpenChange: (open: boolean) => void
   initialData?: Partial<Product>
   onSave?: () => void
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+/** Extract a leading emoji from a string and return [emoji, rest] */
+function extractLeadingEmoji(text: string): [string, string] {
+  const match = text.match(/^(\p{Emoji_Presentation}|\p{Extended_Pictographic})\s*/u)
+  if (match) return [match[1], text.slice(match[0].length)]
+  return ['', text]
+}
+
+/** Merge icon emoji prefix into text for backend storage */
+function mergeIconText(icon: string, text: string): string {
+  const t = text.trim()
+  if (!t) return ''
+  return icon ? `${icon} ${t}` : t
 }
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
@@ -90,115 +114,313 @@ const sectionTitle: React.CSSProperties = {
   marginBottom: '12px',
 }
 
+// ─── Default form values ──────────────────────────────────────────────────────
+
+function buildDefaults(p?: Partial<Product>): ProductFormData {
+  return {
+    nameAr: p?.nameAr ?? p?.name ?? '',
+    nameEn: p?.nameEn ?? '',
+    metaDescription: p?.metaDescription ?? '',
+    description: p?.description ?? '',
+    productType: (p?.productType ?? 'other') as 'sim' | 'mobile' | 'other',
+    categoryId: String(p?.categoryId ?? ''),
+    brandId: String(p?.brandId ?? ''),
+    basePrice: p?.price ?? 0,
+    discountPrice: p?.compareAtPrice ?? 0,
+    cost: p?.cost ?? 0,
+    includesTax: p?.isVatIncluded ?? false,
+    sku: p?.sku ?? '',
+    barcode: p?.barcode ?? '',
+    quantity: p?.stock ?? 0,
+    hasExtraSim: p?.hasExtraSim ?? false,
+    requiresShipping: p?.requiresShipping ?? false,
+    badgeBestSeller: false,
+    badgeNewArrival: false,
+    badgeRecommended: false,
+    badgeCustomTextAr: '',
+    badgeCustomTextEn: '',
+    highlight1TextAr: '',
+    highlight1TextEn: '',
+    highlight1Icon: '',
+    highlight2TextAr: '',
+    highlight2TextEn: '',
+    highlight2Icon: '',
+  }
+}
+
+/** Populate badge & highlight form fields from a fully-loaded Product */
+function applySubEntitiesToDefaults(
+  defaults: ProductFormData,
+  product: Product
+): ProductFormData {
+  const d = { ...defaults }
+
+  // Badges
+  if (product.badges) {
+    for (const badge of product.badges) {
+      if (badge.labelEn === 'Best Seller') d.badgeBestSeller = true
+      else if (badge.labelEn === 'New Arrival') d.badgeNewArrival = true
+      else if (badge.labelEn === 'Recommended') d.badgeRecommended = true
+      else {
+        d.badgeCustomTextAr = badge.labelAr
+        d.badgeCustomTextEn = badge.labelEn
+      }
+    }
+  }
+
+  // Highlights
+  if (product.highlights && product.highlights.length > 0) {
+    const h0 = product.highlights[0]
+    const [icon0, text0] = extractLeadingEmoji(h0.textAr)
+    d.highlight1Icon = icon0
+    d.highlight1TextAr = text0
+    d.highlight1TextEn = h0.textEn
+  }
+  if (product.highlights && product.highlights.length > 1) {
+    const h1 = product.highlights[1]
+    const [icon1, text1] = extractLeadingEmoji(h1.textAr)
+    d.highlight2Icon = icon1
+    d.highlight2TextAr = text1
+    d.highlight2TextEn = h1.textEn
+  }
+
+  return d
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export function ProductModal({ open, onOpenChange, initialData, onSave }: ProductModalProps) {
   const { toast } = useToast()
   const [isLoading, setIsLoading] = useState(false)
+  const [isLoadingProduct, setIsLoadingProduct] = useState(false)
   const [mediaPreview, setMediaPreview] = useState<string | null>(initialData?.image ?? null)
   const [primaryImageFile, setPrimaryImageFile] = useState<File | null>(null)
-  const [variants, setVariants] = useState<Variant[]>([
-    { id: '1', type: 'أسود / 256GB', priceModifier: 0, quantity: 50 },
-  ])
-  const [categories, setCategories] = useState<Array<{ id: string; name: string }>>(() => [])
-  const [brands, setBrands] = useState<Array<{ id: string; name: string }>>(() => [])
 
-  // Load categories and brands when modal opens
+  // Variants state (maps to ProductOption on backend)
+  const [variants, setVariants] = useState<Variant[]>([])
+
+  // Loaded full product (includes badges, highlights, options)
+  const [fullProduct, setFullProduct] = useState<Product | null>(null)
+
+  const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([])
+  const [brands, setBrands] = useState<Array<{ id: string; name: string }>>([])
+
+  const form = useForm<ProductFormData>({
+    resolver: zodResolver(productSchema),
+    defaultValues: buildDefaults(initialData),
+  })
+
+  // ── Load categories & brands when modal opens ────────────────────────────
+
   useEffect(() => {
     if (!open) return
     CategoryService.getAll()
       .then((res) => {
-        if (res.success && Array.isArray(res.data)) {
+        if (res.success && Array.isArray(res.data))
           setCategories(res.data.map((c: any) => ({ id: c.id, name: c.name })))
-        }
       })
       .catch(() => {})
     BrandService.getAll()
       .then((res) => {
-        if (res.success && Array.isArray(res.data)) {
+        if (res.success && Array.isArray(res.data))
           setBrands(res.data.map((b: any) => ({ id: b.id, name: b.name })))
-        }
       })
       .catch(() => {})
   }, [open])
 
-  const form = useForm<ProductFormData>({
-    resolver: zodResolver(productSchema),
-    defaultValues: {
-      nameAr: initialData?.name ?? '',
-      nameEn: (initialData as any)?.nameEn ?? '',
-      metaDescription: (initialData as any)?.metaDescription ?? '',
-      description: initialData?.description ?? '',
-      productType: (initialData as any)?.productType ?? 'other',
-      categoryId: String(initialData?.categoryId ?? ''),
-      brandId: String((initialData as any)?.brandId ?? ''),
-      basePrice: initialData?.price ?? 0,
-      discountPrice: initialData?.compareAtPrice ?? 0,
-      cost: initialData?.cost ?? 0,
-      includesTax: false,
-      sku: initialData?.sku ?? '',
-      barcode: (initialData as any)?.barcode ?? '',
-      quantity: initialData?.stock ?? 0,
-      hasShipping: false,
-      badgeBestSeller: false,
-      badgeNewArrival: false,
-      badgeRecommended: false,
-      badgeCustomText: '',
-      highlight1Text: '',
-      highlight1Icon: '',
-      highlight2Text: '',
-      highlight2Icon: '',
-    },
-  })
+  // ── Load full product details (with sub-entities) when editing ────────────
 
-  // Reset form when modal opens or initialData changes
-  useEffect(() => {
-    if (open) {
-      form.reset({
-        nameAr: initialData?.name ?? '',
-        nameEn: (initialData as any)?.nameEn ?? '',
-        metaDescription: (initialData as any)?.metaDescription ?? '',
-        description: initialData?.description ?? '',
-        productType: (initialData as any)?.productType ?? 'other',
-        categoryId: String(initialData?.categoryId ?? ''),
-        brandId: String((initialData as any)?.brandId ?? ''),
-        basePrice: initialData?.price ?? 0,
-        discountPrice: initialData?.compareAtPrice ?? 0,
-        cost: initialData?.cost ?? 0,
-        includesTax: false,
-        sku: initialData?.sku ?? '',
-        barcode: (initialData as any)?.barcode ?? '',
-        quantity: initialData?.stock ?? 0,
-        hasShipping: false,
-        badgeBestSeller: false,
-        badgeNewArrival: false,
-        badgeRecommended: false,
-        badgeCustomText: '',
-        highlight1Text: '',
-        highlight1Icon: '',
-        highlight2Text: '',
-        highlight2Icon: '',
-      })
-      setMediaPreview(initialData?.image ?? null)
-      setPrimaryImageFile(null)
+  const loadFullProduct = useCallback(async (id: string) => {
+    setIsLoadingProduct(true)
+    try {
+      const res = await ProductService.getById(id)
+      if (res.success && res.data) {
+        const p = res.data
+        setFullProduct(p)
+        // Populate variants from options
+        if (p.options && p.options.length > 0) {
+          setVariants(
+            p.options.map((o) => ({
+              id: String(o.id),
+              backendId: String(o.id),
+              name: o.name,
+              price: o.price,
+              quantity: o.quantity,
+            }))
+          )
+        } else {
+          setVariants([])
+        }
+        // Reset form with full data + sub-entities
+        const defaults = buildDefaults(p)
+        const withSubs = applySubEntitiesToDefaults(defaults, p)
+        form.reset(withSubs)
+        setMediaPreview(p.image ?? null)
+      }
+    } catch {
+      // fall back to initialData on error
+    } finally {
+      setIsLoadingProduct(false)
     }
-  }, [open, initialData, form])
+  }, [form])
+
+  // ── Reset when modal opens ────────────────────────────────────────────────
+
+  useEffect(() => {
+    if (!open) {
+      // Clean up when closing
+      setFullProduct(null)
+      setVariants([])
+      setPrimaryImageFile(null)
+      setMediaPreview(null)
+      form.reset(buildDefaults(undefined))
+      return
+    }
+
+    if (initialData?.id) {
+      // Edit mode — load full product with sub-entities
+      form.reset(buildDefaults(initialData))
+      setMediaPreview(initialData.image ?? null)
+      loadFullProduct(initialData.id)
+    } else {
+      // Create mode — fresh form
+      form.reset(buildDefaults(undefined))
+      setMediaPreview(null)
+      setVariants([])
+      setFullProduct(null)
+    }
+  }, [open, initialData?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Watched form fields ───────────────────────────────────────────────────
 
   const includesTax = form.watch('includesTax')
-  const hasShipping = form.watch('hasShipping')
+  const hasExtraSim = form.watch('hasExtraSim')
+  const requiresShipping = form.watch('requiresShipping')
   const badgeBestSeller = form.watch('badgeBestSeller')
   const badgeNewArrival = form.watch('badgeNewArrival')
   const badgeRecommended = form.watch('badgeRecommended')
 
+  // ── Variant helpers ───────────────────────────────────────────────────────
+
+  const addVariant = () =>
+    setVariants((prev) => [
+      ...prev,
+      { id: Date.now().toString(), name: '', price: 0, quantity: 0 },
+    ])
+
+  const removeVariant = (id: string) =>
+    setVariants((prev) => prev.filter((v) => v.id !== id))
+
+  const updateVariant = (id: string, field: keyof Variant, value: string | number) =>
+    setVariants((prev) =>
+      prev.map((v) => (v.id === id ? { ...v, [field]: value } : v))
+    )
+
+  // ── Sub-entity sync helpers ───────────────────────────────────────────────
+
+  /** Delete all existing badges/highlights/options for a product */
+  async function clearSubEntities(product: Product) {
+    const tasks: Promise<any>[] = []
+
+    if (product.badges) {
+      for (const b of product.badges) {
+        tasks.push(ProductService.deleteBadge(b.id).catch(() => {}))
+      }
+    }
+    if (product.highlights) {
+      for (const h of product.highlights) {
+        tasks.push(ProductService.deleteHighlight(h.id).catch(() => {}))
+      }
+    }
+    if (product.options) {
+      for (const o of product.options) {
+        tasks.push(ProductService.deleteOption(o.id).catch(() => {}))
+      }
+    }
+    await Promise.all(tasks)
+  }
+
+  /** Create badges/highlights/options for a product after main product save */
+  async function saveSubEntities(productId: string, data: ProductFormData) {
+    const tasks: Promise<any>[] = []
+
+    // Badges
+    if (data.badgeBestSeller)
+      tasks.push(
+        ProductService.createBadge(productId, {
+          label_ar: 'الأكثر مبيعاً',
+          label_en: 'Best Seller',
+          color: '#F59E0B',
+        }).catch(() => {})
+      )
+    if (data.badgeNewArrival)
+      tasks.push(
+        ProductService.createBadge(productId, {
+          label_ar: 'وصل حديثاً',
+          label_en: 'New Arrival',
+          color: '#10B981',
+        }).catch(() => {})
+      )
+    if (data.badgeRecommended)
+      tasks.push(
+        ProductService.createBadge(productId, {
+          label_ar: 'موصى به',
+          label_en: 'Recommended',
+          color: '#6366F1',
+        }).catch(() => {})
+      )
+    if (data.badgeCustomTextAr.trim())
+      tasks.push(
+        ProductService.createBadge(productId, {
+          label_ar: data.badgeCustomTextAr.trim(),
+          label_en: data.badgeCustomTextEn.trim() || data.badgeCustomTextAr.trim(),
+          color: '#1B2A8C',
+        }).catch(() => {})
+      )
+
+    // Highlights
+    if (data.highlight1TextAr.trim())
+      tasks.push(
+        ProductService.createHighlight(productId, {
+          text_ar: mergeIconText(data.highlight1Icon, data.highlight1TextAr),
+          text_en: data.highlight1TextEn.trim() || data.highlight1TextAr.trim(),
+          sort_order: 1,
+        }).catch(() => {})
+      )
+    if (data.highlight2TextAr.trim())
+      tasks.push(
+        ProductService.createHighlight(productId, {
+          text_ar: mergeIconText(data.highlight2Icon, data.highlight2TextAr),
+          text_en: data.highlight2TextEn.trim() || data.highlight2TextAr.trim(),
+          sort_order: 2,
+        }).catch(() => {})
+      )
+
+    // Options (Variants)
+    for (const v of variants) {
+      if (v.name.trim())
+        tasks.push(
+          ProductService.createOption(productId, {
+            name: v.name,
+            price: v.price,
+            quantity: v.quantity,
+          }).catch(() => {})
+        )
+    }
+
+    await Promise.all(tasks)
+  }
+
+  // ── Submit ────────────────────────────────────────────────────────────────
+
   const onSubmit = async (data: ProductFormData) => {
-    // Validate primary image on create
     if (!initialData?.id && !primaryImageFile) {
       toast.error('الصورة الرئيسية مطلوبة', 'يرجى رفع صورة للمنتج')
       return
     }
     setIsLoading(true)
     try {
-      // ✅ Build multipart/form-data (backend requires it for primary_image upload)
+      // ── Build multipart/form-data for the main product ──────────────────
       const fd = new FormData()
       fd.append('name_ar', data.nameAr)
       fd.append('name_en', data.nameEn)
@@ -210,7 +432,8 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
       if (data.discountPrice > 0) fd.append('sale_price', String(data.discountPrice))
       fd.append('quantity', String(data.quantity))
       fd.append('is_vat_included', data.includesTax ? '1' : '0')
-      fd.append('requires_shipping', data.hasShipping ? '1' : '0')
+      fd.append('has_extra_sim', data.hasExtraSim ? '1' : '0')        // ✅ correct field
+      fd.append('requires_shipping', data.requiresShipping ? '1' : '0') // ✅ correct field
       fd.append('active_on_app', '1')
       fd.append('active_on_website', '1')
       if (data.description) fd.append('description', data.description)
@@ -219,52 +442,51 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
       if (data.barcode) fd.append('barcode', data.barcode)
       if (primaryImageFile) fd.append('primary_image', primaryImageFile)
 
+      let savedProductId: string
+
       if (initialData?.id) {
-        // PUT doesn't support multipart in some setups — use POST with _method
+        // Update existing product — use POST + _method=PUT for multipart
         fd.append('_method', 'PUT')
-        await ProductService.update(initialData.id, fd)
+        const res = await ProductService.update(initialData.id, fd)
+        savedProductId = initialData.id
+
+        // ── Sync sub-entities: clear old, create new ──────────────────────
+        // Use the full loaded product if available for deletion
+        const productWithSubs = fullProduct ?? (res.data as Product | undefined)
+        if (productWithSubs) {
+          await clearSubEntities(productWithSubs)
+        }
+        await saveSubEntities(savedProductId, data)
+
         toast.success('تم تعديل المنتج بنجاح')
       } else {
-        await ProductService.create(fd)
+        // Create new product
+        const res = await ProductService.create(fd)
+        savedProductId = String((res.data as any)?.id ?? '')
+
+        // ── Create sub-entities for new product ───────────────────────────
+        if (savedProductId) {
+          await saveSubEntities(savedProductId, data)
+        }
+
         toast.success('تم إضافة المنتج بنجاح')
       }
+
       onSave?.()
       onOpenChange(false)
-      form.reset()
-      setPrimaryImageFile(null)
-      setMediaPreview(null)
     } catch (err: any) {
-      // Show per-field validation errors if available
       if (err.errors) {
         const firstError = Object.values(err.errors as Record<string, string[]>)[0]?.[0]
         toast.error('فشل حفظ المنتج', firstError || err.message || 'يرجى التحقق من البيانات')
       } else {
-        toast.error(
-          'فشل حفظ المنتج',
-          err.message || 'يرجى التحقق من البيانات والمحاولة مرة أخرى'
-        )
+        toast.error('فشل حفظ المنتج', err.message || 'يرجى التحقق من البيانات والمحاولة مرة أخرى')
       }
     } finally {
       setIsLoading(false)
     }
   }
 
-  const addVariant = () => {
-    setVariants((prev) => [
-      ...prev,
-      { id: Date.now().toString(), type: '', priceModifier: 0, quantity: 0 },
-    ])
-  }
-
-  const removeVariant = (id: string) => {
-    setVariants((prev) => prev.filter((v) => v.id !== id))
-  }
-
-  const updateVariant = (id: string, field: keyof Variant, value: string | number) => {
-    setVariants((prev) =>
-      prev.map((v) => (v.id === id ? { ...v, [field]: value } : v))
-    )
-  }
+  // ─────────────────────────────────────────────────────────────────────────
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -292,9 +514,17 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
             <X className="h-4 w-4" style={{ color: '#9CA3AF' }} />
           </button>
           <span className="text-[17px] font-bold" style={{ color: '#1B2A8C' }}>
-            {initialData?.name ? 'تعديل المنتج' : 'تفاصيل المنتج'}
+            {initialData?.id ? 'تعديل المنتج' : 'إضافة منتج جديد'}
           </span>
         </div>
+
+        {/* ── Loading overlay for product fetch ── */}
+        {isLoadingProduct && (
+          <div className="flex items-center justify-center gap-2 py-3 text-[13px]" style={{ color: '#1B2A8C', backgroundColor: '#F0F4FF' }}>
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>جارٍ تحميل تفاصيل المنتج...</span>
+          </div>
+        )}
 
         {/* ── Two-Column Body ── */}
         <Form {...form}>
@@ -312,7 +542,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                   name="nameAr"
                   render={({ field }) => (
                     <FormItem>
-                      <label style={fieldLabel}>اسم المنتج (بالعربي)</label>
+                      <label style={fieldLabel}>اسم المنتج (بالعربي) <span style={{ color: '#EF4444' }}>*</span></label>
                       <FormControl>
                         <Input placeholder="اسم المنتج بالعربي" style={fieldInput} {...field} />
                       </FormControl>
@@ -327,7 +557,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                   name="nameEn"
                   render={({ field }) => (
                     <FormItem>
-                      <label style={fieldLabel}>اسم المنتج (بالإنجليزي)</label>
+                      <label style={fieldLabel}>اسم المنتج (بالإنجليزي) <span style={{ color: '#EF4444' }}>*</span></label>
                       <FormControl>
                         <Input
                           placeholder="Product name in english"
@@ -355,7 +585,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                   )}
                 />
 
-                {/* Textarea Description */}
+                {/* Detailed Description */}
                 <FormField
                   control={form.control}
                   name="description"
@@ -367,11 +597,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                           placeholder="أدخل الوصف التفصيلي هنا..."
                           rows={4}
                           className="w-full p-3 text-[13px] outline-none resize-none bg-white"
-                          style={{
-                            ...fieldInput,
-                            height: 'auto',
-                            minHeight: '100px',
-                          }}
+                          style={{ ...fieldInput, height: 'auto', minHeight: '100px' }}
                           {...field}
                         />
                       </FormControl>
@@ -380,7 +606,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                   )}
                 />
 
-                {/* Media Upload — Primary Image */}
+                {/* Primary Image Upload */}
                 <div>
                   <label style={{ ...fieldLabel, display: 'flex', alignItems: 'center', gap: '4px' }}>
                     الصورة الرئيسية
@@ -388,7 +614,11 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                   </label>
                   <div
                     className="flex items-center justify-center rounded-xl cursor-pointer hover:bg-slate-50 transition-colors"
-                    style={{ border: `2px dashed ${primaryImageFile || mediaPreview ? '#1B2A8C' : '#E2E4E9'}`, minHeight: '130px', backgroundColor: '#FAFAFA' }}
+                    style={{
+                      border: `2px dashed ${primaryImageFile || mediaPreview ? '#1B2A8C' : '#E2E4E9'}`,
+                      minHeight: '130px',
+                      backgroundColor: '#FAFAFA',
+                    }}
                     onClick={() => document.getElementById('product-media-upload')?.click()}
                   >
                     <input
@@ -414,7 +644,11 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                         <button
                           type="button"
                           className="absolute top-1 left-1 w-5 h-5 rounded-full bg-red-500 flex items-center justify-center"
-                          onClick={(e) => { e.stopPropagation(); setPrimaryImageFile(null); setMediaPreview(null) }}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setPrimaryImageFile(null)
+                            setMediaPreview(null)
+                          }}
                         >
                           <X className="h-3 w-3 text-white" />
                         </button>
@@ -439,10 +673,10 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                   <p style={sectionTitle}>شارات المنتج (BADGES)</p>
                   <div className="flex items-center gap-5 mb-3 justify-end flex-row-reverse">
                     {([
-                      { key: 'badgeBestSeller', label: 'الأكثر مبيعاً', val: badgeBestSeller },
-                      { key: 'badgeNewArrival', label: 'وصول حديث', val: badgeNewArrival },
-                      { key: 'badgeRecommended', label: 'موصى به', val: badgeRecommended },
-                    ] as const).map((badge) => (
+                      { key: 'badgeBestSeller' as const, label: 'الأكثر مبيعاً', val: badgeBestSeller },
+                      { key: 'badgeNewArrival' as const, label: 'وصل حديثاً', val: badgeNewArrival },
+                      { key: 'badgeRecommended' as const, label: 'موصى به', val: badgeRecommended },
+                    ]).map((badge) => (
                       <label key={badge.key} className="flex items-center gap-1.5 cursor-pointer">
                         <input
                           type="checkbox"
@@ -454,92 +688,132 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                       </label>
                     ))}
                   </div>
-                  <FormField
-                    control={form.control}
-                    name="badgeCustomText"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormControl>
-                          <Input
-                            placeholder="نص شارة مخصص (مثلاً: خصم ٢٠٪)"
-                            style={fieldInput}
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+
+                  {/* Custom badge (Arabic + English) */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <FormField
+                      control={form.control}
+                      name="badgeCustomTextAr"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormControl>
+                            <Input placeholder="شارة مخصصة بالعربي" style={fieldInput} {...field} />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="badgeCustomTextEn"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormControl>
+                            <Input
+                              placeholder="Custom badge in English"
+                              style={{ ...fieldInput, direction: 'ltr', textAlign: 'left' }}
+                              {...field}
+                            />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                  </div>
                 </div>
 
                 {/* Highlights */}
                 <div>
                   <p style={sectionTitle}>مميزات المنتج (HIGHLIGHTS)</p>
-                  <div className="space-y-2.5">
-                    <div className="flex gap-2">
+                  <div className="space-y-3">
+                    {/* Highlight 1 */}
+                    <div>
+                      <label style={{ ...fieldLabel, fontSize: '11px' }}>الميزة الأولى</label>
+                      <div className="flex gap-2 mb-1.5">
+                        <FormField
+                          control={form.control}
+                          name="highlight1Icon"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormControl>
+                                <Input
+                                  placeholder="🏆"
+                                  style={{ ...fieldInput, width: '56px', textAlign: 'center', direction: 'ltr' }}
+                                  {...field}
+                                />
+                              </FormControl>
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name="highlight1TextAr"
+                          render={({ field }) => (
+                            <FormItem className="flex-1">
+                              <FormControl>
+                                <Input placeholder="نص الميزة بالعربي" style={{ ...fieldInput }} {...field} />
+                              </FormControl>
+                            </FormItem>
+                          )}
+                        />
+                      </div>
                       <FormField
                         control={form.control}
-                        name="highlight1Text"
-                        render={({ field }) => (
-                          <FormItem className="flex-1">
-                            <FormControl>
-                              <Input
-                                placeholder="نص الميزة (مثلاً: أصلي ١٠٠٪)"
-                                style={{ ...fieldInput }}
-                                {...field}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={form.control}
-                        name="highlight1Icon"
+                        name="highlight1TextEn"
                         render={({ field }) => (
                           <FormItem>
                             <FormControl>
                               <Input
-                                placeholder="🏆"
-                                style={{ ...fieldInput, width: '56px', textAlign: 'center' }}
+                                placeholder="Highlight text in English"
+                                style={{ ...fieldInput, direction: 'ltr', textAlign: 'left' }}
                                 {...field}
                               />
                             </FormControl>
-                            <FormMessage />
                           </FormItem>
                         )}
                       />
                     </div>
-                    <div className="flex gap-2">
+                    {/* Highlight 2 */}
+                    <div>
+                      <label style={{ ...fieldLabel, fontSize: '11px' }}>الميزة الثانية</label>
+                      <div className="flex gap-2 mb-1.5">
+                        <FormField
+                          control={form.control}
+                          name="highlight2Icon"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormControl>
+                                <Input
+                                  placeholder="🚚"
+                                  style={{ ...fieldInput, width: '56px', textAlign: 'center', direction: 'ltr' }}
+                                  {...field}
+                                />
+                              </FormControl>
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name="highlight2TextAr"
+                          render={({ field }) => (
+                            <FormItem className="flex-1">
+                              <FormControl>
+                                <Input placeholder="نص الميزة بالعربي" style={{ ...fieldInput }} {...field} />
+                              </FormControl>
+                            </FormItem>
+                          )}
+                        />
+                      </div>
                       <FormField
                         control={form.control}
-                        name="highlight2Text"
-                        render={({ field }) => (
-                          <FormItem className="flex-1">
-                            <FormControl>
-                              <Input
-                                placeholder="نص الميزة (مثلاً: توصيل مجاني)"
-                                style={{ ...fieldInput }}
-                                {...field}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={form.control}
-                        name="highlight2Icon"
+                        name="highlight2TextEn"
                         render={({ field }) => (
                           <FormItem>
                             <FormControl>
                               <Input
-                                placeholder="🚚"
-                                style={{ ...fieldInput, width: '56px', textAlign: 'center' }}
+                                placeholder="Highlight text in English"
+                                style={{ ...fieldInput, direction: 'ltr', textAlign: 'left' }}
                                 {...field}
                               />
                             </FormControl>
-                            <FormMessage />
                           </FormItem>
                         )}
                       />
@@ -549,23 +823,20 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
               </div>
 
               {/* ══════ Left Column — Pricing, Inventory, Variants ══════ */}
-              <div
-                className="px-4 sm:px-6 py-5 space-y-6 md:flex-shrink-0 md:w-[360px]"
-              >
-                {/* Product Type */}
+              <div className="px-4 sm:px-6 py-5 space-y-6 md:flex-shrink-0 md:w-[360px]">
+
+                {/* Product Classification */}
                 <div>
                   <p style={sectionTitle}>تصنيف المنتج</p>
                   <div className="grid grid-cols-3 gap-2">
+                    {/* Product Type */}
                     <FormField
                       control={form.control}
                       name="productType"
                       render={({ field }) => {
                         const typeLabels: Record<string, string> = {
-                          mobile: 'هاتف',
-                          sim: 'شريحة',
-                          other: 'أخرى',
+                          mobile: 'هاتف', sim: 'شريحة', other: 'أخرى',
                         }
-                        const label = typeLabels[field.value] || 'اختر نوع'
                         return (
                           <FormItem>
                             <label style={{ ...fieldLabel, fontSize: '11px' }}>
@@ -573,7 +844,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                             </label>
                             <Select value={field.value} onValueChange={field.onChange}>
                               <SelectTrigger className="w-full text-right" style={{ ...fieldInput, paddingLeft: '8px', paddingRight: '12px' }} dir="rtl">
-                                <SelectValue placeholder="اختر نوع">{label}</SelectValue>
+                                <SelectValue placeholder="اختر نوع">{typeLabels[field.value] || 'اختر نوع'}</SelectValue>
                               </SelectTrigger>
                               <SelectContent dir="rtl">
                                 <SelectItem value="mobile">هاتف (mobile)</SelectItem>
@@ -586,12 +857,13 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                         )
                       }}
                     />
+
+                    {/* Category */}
                     <FormField
                       control={form.control}
                       name="categoryId"
                       render={({ field }) => {
-                        const selectedCat = categories.find(c => String(c.id) === String(field.value))
-                        const label = selectedCat ? selectedCat.name : 'اختر الفئة'
+                        const selectedCat = categories.find((c) => String(c.id) === String(field.value))
                         return (
                           <FormItem>
                             <label style={{ ...fieldLabel, fontSize: '11px' }}>
@@ -599,7 +871,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                             </label>
                             <Select value={field.value} onValueChange={field.onChange}>
                               <SelectTrigger className="w-full text-right" style={{ ...fieldInput, paddingLeft: '8px', paddingRight: '12px' }} dir="rtl">
-                                <SelectValue placeholder="اختر الفئة">{label}</SelectValue>
+                                <SelectValue placeholder="اختر الفئة">{selectedCat ? selectedCat.name : 'اختر الفئة'}</SelectValue>
                               </SelectTrigger>
                               <SelectContent dir="rtl">
                                 {categories.map((c) => (
@@ -612,12 +884,13 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                         )
                       }}
                     />
+
+                    {/* Brand */}
                     <FormField
                       control={form.control}
                       name="brandId"
                       render={({ field }) => {
-                        const selectedBrd = brands.find(b => String(b.id) === String(field.value))
-                        const label = selectedBrd ? selectedBrd.name : 'اختر العلامة'
+                        const selectedBrd = brands.find((b) => String(b.id) === String(field.value))
                         return (
                           <FormItem>
                             <label style={{ ...fieldLabel, fontSize: '11px' }}>
@@ -625,7 +898,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                             </label>
                             <Select value={field.value} onValueChange={field.onChange}>
                               <SelectTrigger className="w-full text-right" style={{ ...fieldInput, paddingLeft: '8px', paddingRight: '12px' }} dir="rtl">
-                                <SelectValue placeholder="اختر العلامة">{label}</SelectValue>
+                                <SelectValue placeholder="اختر العلامة">{selectedBrd ? selectedBrd.name : 'اختر العلامة'}</SelectValue>
                               </SelectTrigger>
                               <SelectContent dir="rtl">
                                 {brands.map((b) => (
@@ -640,10 +913,12 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                     />
                   </div>
                 </div>
+
                 {/* Pricing */}
                 <div>
                   <p style={sectionTitle}>التسعير</p>
                   <div className="grid grid-cols-3 gap-2 mb-3">
+                    {/* Base Price */}
                     <FormField
                       control={form.control}
                       name="basePrice"
@@ -652,9 +927,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                           <label style={{ ...fieldLabel, textAlign: 'center', fontSize: '11px' }}>الأساسي</label>
                           <div className="relative">
                             <Input
-                              type="number"
-                              step="0.01"
-                              placeholder="0.00"
+                              type="number" step="0.01" placeholder="0.00"
                               style={{ ...fieldInput, paddingLeft: '36px', textAlign: 'center' }}
                               {...field}
                               onChange={(e) => field.onChange(Number(e.target.value))}
@@ -665,6 +938,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                         </FormItem>
                       )}
                     />
+                    {/* Sale Price */}
                     <FormField
                       control={form.control}
                       name="discountPrice"
@@ -673,9 +947,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                           <label style={{ ...fieldLabel, textAlign: 'center', fontSize: '11px' }}>التخفيض</label>
                           <div className="relative">
                             <Input
-                              type="number"
-                              step="0.01"
-                              placeholder="0.00"
+                              type="number" step="0.01" placeholder="0.00"
                               style={{ ...fieldInput, paddingLeft: '36px', textAlign: 'center' }}
                               {...field}
                               onChange={(e) => field.onChange(Number(e.target.value))}
@@ -686,6 +958,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                         </FormItem>
                       )}
                     />
+                    {/* Cost Price */}
                     <FormField
                       control={form.control}
                       name="cost"
@@ -694,9 +967,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                           <label style={{ ...fieldLabel, textAlign: 'center', fontSize: '11px' }}>الكلفة</label>
                           <div className="relative">
                             <Input
-                              type="number"
-                              step="0.01"
-                              placeholder="0.00"
+                              type="number" step="0.01" placeholder="0.00"
                               style={{ ...fieldInput, paddingLeft: '36px', textAlign: 'center' }}
                               {...field}
                               onChange={(e) => field.onChange(Number(e.target.value))}
@@ -762,11 +1033,10 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                     control={form.control}
                     name="quantity"
                     render={({ field }) => (
-                      <FormItem className="mb-3">
+                      <FormItem className="mb-4">
                         <label style={{ ...fieldLabel, textAlign: 'center', fontSize: '11px' }}>الكمية</label>
                         <Input
-                          type="number"
-                          placeholder="0"
+                          type="number" placeholder="0"
                           style={{ ...fieldInput, textAlign: 'center' }}
                           {...field}
                           onChange={(e) => field.onChange(Number(e.target.value))}
@@ -776,19 +1046,32 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                     )}
                   />
 
-                  <div className="flex items-center justify-end gap-2.5">
+                  {/* ✅ Correct: has_extra_sim toggle */}
+                  <div className="flex items-center justify-end gap-2.5 mb-3">
                     <span className="text-[12px]" style={{ color: '#374151' }}>
-                      هل تريد شريحه اضافيه ؟
+                      يحتاج شريحة إضافية (SIM)
                     </span>
                     <Switch
-                      checked={hasShipping}
-                      onCheckedChange={(checked) => form.setValue('hasShipping', checked)}
+                      checked={hasExtraSim}
+                      onCheckedChange={(checked) => form.setValue('hasExtraSim', checked)}
+                      className="data-[state=checked]:bg-[#1B2A8C]"
+                    />
+                  </div>
+
+                  {/* ✅ Correct: requires_shipping toggle */}
+                  <div className="flex items-center justify-end gap-2.5">
+                    <span className="text-[12px]" style={{ color: '#374151' }}>
+                      يتطلب شحن للمنتج
+                    </span>
+                    <Switch
+                      checked={requiresShipping}
+                      onCheckedChange={(checked) => form.setValue('requiresShipping', checked)}
                       className="data-[state=checked]:bg-[#1B2A8C]"
                     />
                   </div>
                 </div>
 
-                {/* Variants */}
+                {/* Options / Variants */}
                 <div>
                   <div className="flex items-center justify-between mb-3">
                     <button
@@ -798,9 +1081,9 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                       style={{ borderColor: '#E2E4E9', color: '#374151' }}
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      إضافة خيار (مثل اللون)
+                      إضافة خيار
                     </button>
-                    <p style={{ ...sectionTitle, marginBottom: 0 }}>الخيارات (VARIANTS)</p>
+                    <p style={{ ...sectionTitle, marginBottom: 0 }}>الخيارات (OPTIONS)</p>
                   </div>
 
                   {variants.length > 0 && (
@@ -809,17 +1092,17 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                       <div
                         className="grid text-[11px] font-semibold px-3 py-2"
                         style={{
-                          gridTemplateColumns: '1fr 72px 64px 56px',
+                          gridTemplateColumns: '1fr 80px 64px 56px',
                           backgroundColor: '#F9FAFB',
                           borderBottom: '1px solid #E2E4E9',
                           color: '#6A7282',
                           direction: 'rtl',
                         }}
                       >
-                        <span className="text-right">النوع</span>
-                        <span className="text-center">السعر (+)</span>
+                        <span className="text-right">الاسم</span>
+                        <span className="text-center">السعر (ر.س)</span>
                         <span className="text-center">الكمية</span>
-                        <span className="text-center">إجراءات</span>
+                        <span className="text-center">حذف</span>
                       </div>
 
                       {/* Table Rows */}
@@ -828,7 +1111,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                           key={v.id}
                           className="grid items-center px-3 py-2"
                           style={{
-                            gridTemplateColumns: '1fr 72px 64px 56px',
+                            gridTemplateColumns: '1fr 80px 64px 56px',
                             borderBottom: idx < variants.length - 1 ? '1px solid #F3F4F6' : 'none',
                             direction: 'rtl',
                           }}
@@ -836,25 +1119,37 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
                           <input
                             className="text-[12px] bg-transparent outline-none text-right w-full pr-1"
                             style={{ color: '#374151' }}
-                            value={v.type}
-                            onChange={(e) => updateVariant(v.id, 'type', e.target.value)}
-                            placeholder="النوع..."
+                            value={v.name}
+                            onChange={(e) => updateVariant(v.id, 'name', e.target.value)}
+                            placeholder="مثال: أسود 256GB"
                           />
-                          <span className="text-[12px] text-center block" style={{ color: '#374151' }}>
-                            + {v.priceModifier.toFixed(2)}
-                          </span>
-                          <span className="text-[12px] text-center block" style={{ color: '#374151' }}>
-                            {v.quantity}
-                          </span>
+                          <input
+                            type="number"
+                            className="text-[12px] bg-transparent outline-none text-center w-full"
+                            style={{ color: '#374151' }}
+                            value={v.price}
+                            onChange={(e) => updateVariant(v.id, 'price', Number(e.target.value))}
+                            placeholder="0.00"
+                            min={0}
+                            step={0.01}
+                          />
+                          <input
+                            type="number"
+                            className="text-[12px] bg-transparent outline-none text-center w-full"
+                            style={{ color: '#374151' }}
+                            value={v.quantity}
+                            onChange={(e) => updateVariant(v.id, 'quantity', Number(e.target.value))}
+                            placeholder="0"
+                            min={0}
+                          />
                           <div className="flex justify-center">
                             <button
                               type="button"
                               onClick={() => removeVariant(v.id)}
-                              className="flex items-center gap-0.5 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors hover:bg-red-50"
-                              style={{ borderColor: '#FECACA', color: '#EF4444' }}
+                              className="flex items-center justify-center w-7 h-7 rounded-md transition-colors hover:bg-red-50"
+                              style={{ color: '#EF4444' }}
                             >
-                              <Trash2 className="h-3 w-3" />
-                              حذف
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </div>
@@ -872,11 +1167,18 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
             >
               <Button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || isLoadingProduct}
                 className="flex-1 h-[42px] text-[14px] font-semibold"
                 style={{ backgroundColor: '#1B2A8C', borderRadius: '10px', color: '#FFFFFF', border: 'none' }}
               >
-                {isLoading ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
+                {isLoading ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    جارٍ الحفظ...
+                  </span>
+                ) : (
+                  initialData?.id ? 'حفظ التغييرات' : 'إضافة المنتج'
+                )}
               </Button>
               <Button
                 type="button"

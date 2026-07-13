@@ -11,6 +11,9 @@
 
 import type {
   Product,
+  ProductBadge,
+  ProductHighlight,
+  ProductOption,
   Order,
   OrderItem,
   Customer,
@@ -53,14 +56,46 @@ export function mapProduct(raw: any): Product {
   const name = str(raw.nameAr) || str(raw.nameEn) || str(raw.name) || '';
   const price = num(raw.effectivePrice ?? raw.basePrice ?? raw.price);
 
+  // Map badges sub-entity
+  const badges: ProductBadge[] = arr<any>(raw.badges).map((b: any) => ({
+    id: str(b.id),
+    labelAr: str(b.labelAr),
+    labelEn: str(b.labelEn),
+    color: b.color ? str(b.color) : undefined,
+  }));
+
+  // Map highlights sub-entity
+  const highlights: ProductHighlight[] = arr<any>(raw.highlights).map((h: any) => ({
+    id: str(h.id),
+    textAr: str(h.textAr),
+    textEn: str(h.textEn),
+    sortOrder: num(h.sortOrder),
+  }));
+
+  // Map options sub-entity
+  const options: ProductOption[] = arr<any>(raw.options).map((o: any) => ({
+    id: str(o.id),
+    name: str(o.name),
+    price: num(o.price),
+    costPrice: o.costPrice != null ? num(o.costPrice) : undefined,
+    salePrice: o.salePrice != null ? num(o.salePrice) : undefined,
+    sku: o.sku ? str(o.sku) : undefined,
+    quantity: num(o.quantity),
+    lowStockThreshold: o.lowStockThreshold != null ? num(o.lowStockThreshold) : undefined,
+  }));
+
   return {
     id: str(raw.id),
     name,
+    nameAr: str(raw.nameAr),
+    nameEn: str(raw.nameEn),
     description: str(raw.description),
+    metaDescription: raw.metaDescription ? str(raw.metaDescription) : undefined,
     price,
     compareAtPrice: raw.salePrice ? num(raw.salePrice) : undefined,
     cost: num(raw.costPrice ?? raw.cost),
     sku: str(raw.sku),
+    barcode: raw.barcode ? str(raw.barcode) : undefined,
     stock: num(raw.quantity ?? raw.stock),
     lowStockThreshold: num(raw.lowStockThreshold ?? 10),
     categoryId: str(raw.categoryId ?? category.id ?? ''),
@@ -71,6 +106,7 @@ export function mapProduct(raw: any): Product {
     isFeatured: bool(raw.isFeatured),
     tags: arr<string>(raw.tags),
     weight: raw.weight != null ? num(raw.weight) : undefined,
+    weightUnit: raw.weightUnit ? str(raw.weightUnit) : undefined,
     createdAt: new Date(raw.createdAt ?? Date.now()),
     updatedAt: new Date(raw.updatedAt ?? Date.now()),
     siteEnabled: bool(raw.activeOnWebsite ?? raw.siteEnabled),
@@ -78,8 +114,20 @@ export function mapProduct(raw: any): Product {
     iconType: str(raw.productType) === 'mobile' ? 'phone' : 'file',
     productType: str(raw.productType || 'other') as 'sim' | 'mobile' | 'other',
     brandId: str(raw.brandId ?? raw.brand?.id ?? ''),
+    // Toggles
+    isVatIncluded: bool(raw.isVatIncluded),
+    hasExtraSim: bool(raw.hasExtraSim),
+    requiresShipping: bool(raw.requiresShipping),
+    maxQuantityPerOrder: raw.maxQuantityPerOrder != null ? num(raw.maxQuantityPerOrder) : undefined,
+    saleStartAt: raw.saleStartAt ? str(raw.saleStartAt) : undefined,
+    saleEndAt: raw.saleEndAt ? str(raw.saleEndAt) : undefined,
+    // Sub-entities
+    badges: badges.length > 0 ? badges : undefined,
+    highlights: highlights.length > 0 ? highlights : undefined,
+    options: options.length > 0 ? options : undefined,
   };
 }
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Order Item

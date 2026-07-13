@@ -68,6 +68,51 @@ export const ProductService = {
   async delete(id: string): Promise<ApiResponseEnvelope<void>> {
     return apiRequest<void>(`/products/${id}`, { method: 'DELETE' });
   },
+
+  // ── Sub-entity: Badges ──────────────────────────────────────────────────────
+  async createBadge(
+    productId: string,
+    payload: { label_ar: string; label_en: string; color?: string }
+  ): Promise<ApiResponseEnvelope<unknown>> {
+    return apiRequest<unknown>(`/products/${productId}/badges`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteBadge(badgeId: string): Promise<ApiResponseEnvelope<void>> {
+    return apiRequest<void>(`/badges/${badgeId}`, { method: 'DELETE' });
+  },
+
+  // ── Sub-entity: Highlights ──────────────────────────────────────────────────
+  async createHighlight(
+    productId: string,
+    payload: { text_ar: string; text_en: string; sort_order: number }
+  ): Promise<ApiResponseEnvelope<unknown>> {
+    return apiRequest<unknown>(`/products/${productId}/highlights`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteHighlight(highlightId: string): Promise<ApiResponseEnvelope<void>> {
+    return apiRequest<void>(`/highlights/${highlightId}`, { method: 'DELETE' });
+  },
+
+  // ── Sub-entity: Options (Variants) ─────────────────────────────────────────
+  async createOption(
+    productId: string,
+    payload: { name: string; price: number; quantity?: number; sku?: string; cost_price?: number }
+  ): Promise<ApiResponseEnvelope<unknown>> {
+    return apiRequest<unknown>(`/products/${productId}/options`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteOption(optionId: string): Promise<ApiResponseEnvelope<void>> {
+    return apiRequest<void>(`/options/${optionId}`, { method: 'DELETE' });
+  },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

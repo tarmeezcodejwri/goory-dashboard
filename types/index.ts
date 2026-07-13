@@ -5,14 +5,44 @@
 // ─── Product ─────────────────────────────────────────────────
 export type ProductStatus = 'active' | 'inactive'
 
+// ─── Product Sub-entities ────────────────────────────────────
+export interface ProductBadge {
+  id: string
+  labelAr: string
+  labelEn: string
+  color?: string
+}
+
+export interface ProductHighlight {
+  id: string
+  textAr: string
+  textEn: string
+  sortOrder: number
+}
+
+export interface ProductOption {
+  id: string
+  name: string
+  price: number
+  costPrice?: number
+  salePrice?: number
+  sku?: string
+  quantity: number
+  lowStockThreshold?: number
+}
+
 export interface Product {
   id: string
   name: string
+  nameAr?: string
+  nameEn?: string
   description: string
+  metaDescription?: string
   price: number
   compareAtPrice?: number
   cost: number
   sku: string
+  barcode?: string
   stock: number
   lowStockThreshold: number
   categoryId: string
@@ -23,13 +53,25 @@ export interface Product {
   isFeatured: boolean
   tags: string[]
   weight?: number
+  weightUnit?: string
   createdAt: Date
   updatedAt: Date
-   siteEnabled?: boolean  // جديد
-  appEnabled?: boolean   // جديد
-  iconType?: 'phone' | 'file'  // جديد
+  siteEnabled?: boolean
+  appEnabled?: boolean
+  iconType?: 'phone' | 'file'
   productType?: 'sim' | 'mobile' | 'other'
   brandId?: string
+  // Inventory / Pricing toggles
+  isVatIncluded?: boolean
+  hasExtraSim?: boolean
+  requiresShipping?: boolean
+  maxQuantityPerOrder?: number
+  saleStartAt?: string
+  saleEndAt?: string
+  // Sub-entities (available after getById)
+  badges?: ProductBadge[]
+  highlights?: ProductHighlight[]
+  options?: ProductOption[]
 }
 
 // ─── Order ───────────────────────────────────────────────────
