@@ -194,7 +194,7 @@ export default function BannersPage() {
     )
 
     try {
-      await BannerService.update(id, { status: nextStatus })
+      await BannerService.update(id, { isActive: nextStatus === 'active' } as any)
       toast.success('تم تحديث حالة البانر بنجاح')
     } catch (err) {
       setBanners((prev) =>

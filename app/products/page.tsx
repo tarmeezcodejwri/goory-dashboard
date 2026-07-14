@@ -319,7 +319,10 @@ export default function ProductsPage() {
               )
             )
             try {
-              await ProductService.update(row.original.id, { status: nextStatus })
+              await ProductService.update(row.original.id, {
+                activeOnApp: checked,
+                activeOnWebsite: checked,
+              } as any)
               toast.success('تم تحديث حالة المنتج بنجاح')
             } catch (err) {
               setProducts((prev) =>
