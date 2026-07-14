@@ -24,6 +24,7 @@ import type {
   Coupon,
   Banner,
   Notification,
+  PageContent,
 } from '@/types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -334,6 +335,29 @@ export function mapBanner(raw: any): Banner {
     status: bool(raw.isActive ?? (raw.status === 'active')) ? 'active' : 'inactive',
     createdAt: new Date(raw.createdAt ?? Date.now()),
     updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Page Content
+// ─────────────────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapPage(raw: any): PageContent {
+  const isAct = bool(raw.isActive ?? raw.visible ?? true);
+  return {
+    id: str(raw.id),
+    title: str(raw.titleAr) || str(raw.titleEn) || str(raw.title) || '',
+    titleAr: str(raw.titleAr),
+    titleEn: str(raw.titleEn),
+    subtitle: raw.subtitle ? str(raw.subtitle) : 'صفحة تعريفية',
+    slug: str(raw.slug),
+    content: str(raw.contentAr) || str(raw.contentEn) || str(raw.content) || '',
+    contentAr: str(raw.contentAr),
+    contentEn: str(raw.contentEn),
+    visible: isAct,
+    sortOrder: num(raw.sortOrder ?? raw.order ?? 0),
+    status: isAct ? 'published' : 'draft',
+    updatedAt: new Date(raw.updatedAt ?? Date.now()),
   };
 }
 

@@ -18,7 +18,6 @@ import { CategoryService } from '@/lib/api-services'
 const categorySchema = z.object({
   nameAr: z.string().min(2, 'اسم التصنيف (بالعربي) مطلوب'),
   nameEn: z.string().min(2, 'اسم التصنيف (بالإنجليزي) مطلوب'),
-  description: z.string().optional(),
   order: z.number().int().min(0, 'الترتيب يجب أن يكون 0 أو أكثر'),
   isActive: z.boolean(),
 })
@@ -29,7 +28,7 @@ interface CategoryModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialData?: Partial<Category> & { isActive?: boolean; nameAr?: string; nameEn?: string }
-  onSave?: () => void
+  onSave?: () => void | Promise<void>
 }
 
 const fieldLabel: React.CSSProperties = {
@@ -60,7 +59,6 @@ export function CategoryModal({ open, onOpenChange, initialData, onSave }: Categ
     defaultValues: {
       nameAr: '',
       nameEn: '',
-      description: '',
       order: 0,
       isActive: true,
     },
@@ -72,7 +70,6 @@ export function CategoryModal({ open, onOpenChange, initialData, onSave }: Categ
       form.reset({
         nameAr: initialData.nameAr || initialData.name || '',
         nameEn: initialData.nameEn || initialData.name || '',
-        description: initialData.description || '',
         order: initialData.order ?? 0,
         isActive: initialData.isActive !== false,
       })
@@ -82,7 +79,6 @@ export function CategoryModal({ open, onOpenChange, initialData, onSave }: Categ
       form.reset({
         nameAr: '',
         nameEn: '',
-        description: '',
         order: 0,
         isActive: true,
       })
@@ -97,7 +93,6 @@ export function CategoryModal({ open, onOpenChange, initialData, onSave }: Categ
       const fd = new FormData()
       fd.append('name_ar', data.nameAr)
       fd.append('name_en', data.nameEn)
-      if (data.description) fd.append('description', data.description)
       fd.append('display_order', String(data.order))
       fd.append('is_active', data.isActive ? '1' : '0')
       
@@ -114,11 +109,12 @@ export function CategoryModal({ open, onOpenChange, initialData, onSave }: Categ
         toast.success('تم إضافة التصنيف بنجاح')
       }
 
-      onSave?.()
       onOpenChange(false)
       form.reset()
       setCategoryImageFile(null)
       setMediaPreview(null)
+      // استدعاء onSave بعد إغلاق المودال لتحديث القائمة
+      await onSave?.()
     } catch (err: any) {
       if (err.errors) {
         const firstError = Object.values(err.errors as Record<string, string[]>)[0]?.[0]
@@ -195,27 +191,6 @@ export function CategoryModal({ open, onOpenChange, initialData, onSave }: Categ
                         placeholder="e.g. Electronics"
                         {...field}
                         style={{ ...fieldInput, direction: 'ltr', textAlign: 'left' }}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {/* Description */}
-              <FormField
-                control={form.control}
-                name="description"
-                render={({ field }) => (
-                  <FormItem>
-                    <label style={fieldLabel}>الوصف (اختياري)</label>
-                    <FormControl>
-                      <Textarea
-                        placeholder="أدخل وصف التصنيف..."
-                        rows={3}
-                        {...field}
-                        className="text-[13px] text-right resize-none"
-                        style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
                       />
                     </FormControl>
                     <FormMessage />

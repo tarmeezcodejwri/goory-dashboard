@@ -9,6 +9,7 @@ import {
   mapCoupon,
   mapBanner,
   mapNotification,
+  mapPage,
   mapDashboardStats,
   type DashboardStats,
 } from './api-mappers';
@@ -32,7 +33,7 @@ import type {
 // ─────────────────────────────────────────────────────────────────────────────
 export const ProductService = {
   async getAll(): Promise<ApiResponseEnvelope<Product[]>> {
-    const res = await apiRequest<unknown[]>('/products');
+    const res = await apiRequest<unknown[]>('/products?per_page=100');
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapProduct) : [],
@@ -152,7 +153,8 @@ export const OrderService = {
     status: string,
     cancellationReason?: string
   ): Promise<ApiResponseEnvelope<Order>> {
-    const body: Record<string, unknown> = { status };
+    const backendStatus = status === 'processing' ? 'confirmed' : status;
+    const body: Record<string, unknown> = { status: backendStatus };
     if (cancellationReason) {
       body.cancellationReason = cancellationReason;
     }
@@ -239,7 +241,7 @@ export const ClientService = {
 
   async manualWalletTransaction(
     clientId: string,
-    payload: { amount: number; type: 'credit' | 'debit'; description: string }
+    payload: { amount: number; type: 'credit' | 'debit'; reason: string }
   ): Promise<ApiResponseEnvelope<void>> {
     return apiRequest<void>(`/clients/${clientId}/wallet`, {
       method: 'POST',
@@ -268,6 +270,8 @@ export const CouponService = {
       minOrderAmount: payload.minOrderValue,
       usageLimit: payload.usageLimit,
       isActive: payload.status !== 'inactive',
+      startDate: payload.validFrom ? (payload.validFrom instanceof Date ? payload.validFrom.toISOString().split('T')[0] : String(payload.validFrom)) : undefined,
+      expireAt: payload.validUntil ? (payload.validUntil instanceof Date ? payload.validUntil.toISOString().split('T')[0] : String(payload.validUntil)) : undefined,
     };
     const res = await apiRequest<unknown>('/discount-codes', {
       method: 'POST',
@@ -284,6 +288,8 @@ export const CouponService = {
       minOrderAmount: payload.minOrderValue,
       usageLimit: payload.usageLimit,
       isActive: payload.status !== 'inactive',
+      startDate: payload.validFrom ? (payload.validFrom instanceof Date ? payload.validFrom.toISOString().split('T')[0] : String(payload.validFrom)) : undefined,
+      expireAt: payload.validUntil ? (payload.validUntil instanceof Date ? payload.validUntil.toISOString().split('T')[0] : String(payload.validUntil)) : undefined,
     };
     const res = await apiRequest<unknown>(`/discount-codes/${id}`, {
       method: 'PUT',
@@ -358,7 +364,7 @@ export const ReviewService = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const CategoryService = {
   async getAll(): Promise<ApiResponseEnvelope<Category[]>> {
-    const res = await apiRequest<unknown[]>('/categories');
+    const res = await apiRequest<unknown[]>('/categories?per_page=100');
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapCategory) : [],
@@ -667,17 +673,34 @@ export const BannerService = {
     };
   },
 
-  async create(payload: Partial<Banner>): Promise<ApiResponseEnvelope<Banner>> {
+  /** Create banner with image file upload (multipart/form-data) */
+  async createFormData(fd: FormData): Promise<ApiResponseEnvelope<Banner>> {
     const res = await apiRequest<unknown>('/banners', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: fd,
+      // Do NOT set Content-Type — browser sets it with boundary automatically
     });
     return { ...res, data: res.data ? mapBanner(res.data) : undefined };
   },
 
+  /**
+   * Update banner with optional image replacement.
+   * Uses POST + _method=PUT (Laravel method spoofing) because browsers
+   * cannot send multipart/form-data with the PUT verb.
+   * The caller must append _method='PUT' to the FormData before calling.
+   */
+  async updateFormData(id: string, fd: FormData): Promise<ApiResponseEnvelope<Banner>> {
+    const res = await apiRequest<unknown>(`/banners/${id}`, {
+      method: 'POST',
+      body: fd,
+    });
+    return { ...res, data: res.data ? mapBanner(res.data) : undefined };
+  },
+
+  /** Toggle is_active or update sort_order without touching the image (JSON) */
   async update(id: string, payload: Partial<Banner>): Promise<ApiResponseEnvelope<Banner>> {
     const res = await apiRequest<unknown>(`/banners/${id}`, {
-      method: 'PUT',
+      method: 'PATCH',
       body: JSON.stringify(payload),
     });
     return { ...res, data: res.data ? mapBanner(res.data) : undefined };
@@ -693,24 +716,30 @@ export const BannerService = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const PageService = {
   async getAll(): Promise<ApiResponseEnvelope<PageContent[]>> {
-    return apiRequest<PageContent[]>('/pages');
+    const res = await apiRequest<unknown[]>('/pages');
+    return {
+      ...res,
+      data: Array.isArray(res.data) ? res.data.map(mapPage) : [],
+    };
   },
 
   async create(payload: Partial<PageContent>): Promise<ApiResponseEnvelope<PageContent>> {
-    return apiRequest<PageContent>('/pages', {
+    const res = await apiRequest<unknown>('/pages', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    return { ...res, data: res.data ? mapPage(res.data) : undefined };
   },
 
   async update(
     id: string,
     payload: Partial<PageContent>
   ): Promise<ApiResponseEnvelope<PageContent>> {
-    return apiRequest<PageContent>(`/pages/${id}`, {
+    const res = await apiRequest<unknown>(`/pages/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
+    return { ...res, data: res.data ? mapPage(res.data) : undefined };
   },
 
   async delete(id: string): Promise<ApiResponseEnvelope<void>> {

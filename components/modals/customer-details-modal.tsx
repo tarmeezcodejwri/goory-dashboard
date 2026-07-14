@@ -267,7 +267,7 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
                       await ClientService.manualWalletTransaction(customer.id, {
                         amount: val,
                         type,
-                        description: description || 'تعديل يدوي من الإدارة',
+                        reason: description || 'تعديل يدوي من الإدارة',
                       })
                       toast.success('تم تعديل رصيد المحفظة بنجاح')
                       setAmount('')

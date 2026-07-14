@@ -69,6 +69,8 @@ interface ProductModalProps {
   onOpenChange: (open: boolean) => void
   initialData?: Partial<Product>
   onSave?: () => void
+  /** قائمة الفئات المُمررة من الخارج — عند توفّرها تُستخدم بدلاً من fetch داخلي */
+  externalCategories?: Array<{ id: string; name: string }>
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -189,7 +191,7 @@ function applySubEntitiesToDefaults(
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export function ProductModal({ open, onOpenChange, initialData, onSave }: ProductModalProps) {
+export function ProductModal({ open, onOpenChange, initialData, onSave, externalCategories }: ProductModalProps) {
   const { toast } = useToast()
   const [isLoading, setIsLoading] = useState(false)
   const [isLoadingProduct, setIsLoadingProduct] = useState(false)
@@ -210,23 +212,33 @@ export function ProductModal({ open, onOpenChange, initialData, onSave }: Produc
     defaultValues: buildDefaults(initialData),
   })
 
+  // ── Sync external categories whenever they change ──────────────────────
+  useEffect(() => {
+    if (externalCategories && externalCategories.length > 0) {
+      setCategories(externalCategories)
+    }
+  }, [externalCategories])
+
   // ── Load categories & brands when modal opens ────────────────────────────
 
   useEffect(() => {
     if (!open) return
-    CategoryService.getAll()
-      .then((res) => {
-        if (res.success && Array.isArray(res.data))
-          setCategories(res.data.map((c: any) => ({ id: c.id, name: c.name })))
-      })
-      .catch(() => {})
+    // تحميل الفئات من الـ API فقط إذا لم تُمرَّر من الخارج
+    if (!externalCategories || externalCategories.length === 0) {
+      CategoryService.getAll()
+        .then((res) => {
+          if (res.success && Array.isArray(res.data))
+            setCategories(res.data.map((c: any) => ({ id: c.id, name: c.name })))
+        })
+        .catch(() => {})
+    }
     BrandService.getAll()
       .then((res) => {
         if (res.success && Array.isArray(res.data))
           setBrands(res.data.map((b: any) => ({ id: b.id, name: b.name })))
       })
       .catch(() => {})
-  }, [open])
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Load full product details (with sub-entities) when editing ────────────
 

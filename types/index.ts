@@ -304,10 +304,15 @@ export interface Banner {
 export interface PageContent {
   id: string
   title: string
-  subtitle: string
+  titleAr?: string
+  titleEn?: string
+  subtitle?: string
   slug: string
   content: string
+  contentAr?: string
+  contentEn?: string
   visible: boolean
+  sortOrder?: number
   status: 'published' | 'draft'
   updatedAt: Date
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -20,6 +20,8 @@ const couponSchema = z.object({
   minOrderValue: z.number().min(0, 'الحد الأدنى للطلب يجب أن يكون صفراً أو أكثر'),
   usageLimit: z.number().min(1, 'حد الاستخدام يجب أن يكون 1 على الأقل').optional(),
   status: z.enum(['active', 'inactive', 'expired']),
+  validFrom: z.string().min(1, 'تاريخ البدء مطلوب'),
+  validUntil: z.string().min(1, 'تاريخ الانتهاء مطلوب'),
 })
 
 import { CouponService } from '@/lib/api-services'
@@ -40,23 +42,58 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
   const form = useForm<CouponFormData>({
     resolver: zodResolver(couponSchema),
     defaultValues: {
-      code: initialData?.code ?? '',
-      discountType: initialData?.discountType ?? 'percentage',
-      discountValue: initialData?.discountValue ?? 0,
-      minOrderValue: initialData?.minOrderValue ?? 0,
-      usageLimit: initialData?.usageLimit,
-      status: initialData?.status ?? 'active',
+      code: '',
+      discountType: 'percentage',
+      discountValue: 0,
+      minOrderValue: 0,
+      usageLimit: undefined,
+      status: 'active',
+      validFrom: '',
+      validUntil: '',
     },
   })
+
+  const formatIsoDate = (d?: Date | string) => {
+    if (!d) return ''
+    try {
+      const dateObj = new Date(d)
+      return dateObj.toISOString().split('T')[0]
+    } catch {
+      return ''
+    }
+  }
+
+  // Pre-fill / reset form when modal opens
+  useEffect(() => {
+    if (open) {
+      form.reset({
+        code: initialData?.code ?? '',
+        discountType: initialData?.discountType ?? 'percentage',
+        discountValue: initialData?.discountValue ?? 0,
+        minOrderValue: initialData?.minOrderValue ?? 0,
+        usageLimit: initialData?.usageLimit,
+        status: initialData?.status ?? 'active',
+        validFrom: formatIsoDate(initialData?.validFrom),
+        validUntil: formatIsoDate(initialData?.validUntil),
+      })
+    }
+  }, [open, initialData, form])
 
   const onSubmit = async (data: CouponFormData) => {
     setIsLoading(true)
     try {
+      // Convert date strings (YYYY-MM-DD) to Date objects to match Partial<Coupon>
+      const payload: Parameters<typeof CouponService.create>[0] = {
+        ...data,
+        validFrom: new Date(data.validFrom),
+        validUntil: new Date(data.validUntil),
+      }
+
       if (initialData?.id) {
-        await CouponService.update(initialData.id, data)
+        await CouponService.update(initialData.id, payload)
         toast.success('تم تعديل الكوبون بنجاح')
       } else {
-        await CouponService.create(data)
+        await CouponService.create(payload)
         toast.success('تم إضافة الكوبون بنجاح')
       }
       onSave?.()
@@ -214,6 +251,50 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
                           placeholder="غير محدود"
                           {...field}
                           onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : undefined)}
+                          className="h-10 text-[13px]"
+                          style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              {/* Date Range (validFrom + validUntil) */}
+              <div className="grid grid-cols-2 gap-3">
+                <FormField
+                  control={form.control}
+                  name="validFrom"
+                  render={({ field }) => (
+                    <FormItem>
+                      <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
+                        تاريخ البدء <span className="text-red-500">*</span>
+                      </div>
+                      <FormControl>
+                        <Input
+                          type="date"
+                          {...field}
+                          className="h-10 text-[13px]"
+                          style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="validUntil"
+                  render={({ field }) => (
+                    <FormItem>
+                      <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
+                        تاريخ الانتهاء <span className="text-red-500">*</span>
+                      </div>
+                      <FormControl>
+                        <Input
+                          type="date"
+                          {...field}
                           className="h-10 text-[13px]"
                           style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
                         />

@@ -198,7 +198,7 @@ export default function ProductsPage() {
     )
 
     try {
-      await CategoryService.update(id, { visible: nextState } as any)
+      await CategoryService.update(id, { isActive: nextState } as any)
       toast.success('تم تحديث حالة الفئة بنجاح')
     } catch (err) {
       setCategories((prev) =>
@@ -235,6 +235,18 @@ export default function ProductsPage() {
       const updated = [...prev]
       const [draggedCategory] = updated.splice(fromIdx, 1)
       updated.splice(toIdx, 0, draggedCategory)
+
+      // تحديث ترتيب العرض في الخادم لكل الفئات المتأثرة
+      Promise.all(
+        updated.map((c, idx) => 
+          CategoryService.update(c.id, { displayOrder: idx } as any)
+        )
+      ).then(() => {
+        toast.success('تم تحديث ترتيب الفئات بنجاح')
+      }).catch(() => {
+        toast.error('حدث خطأ أثناء حفظ الترتيب الجديد')
+      })
+
       return updated
     })
 
@@ -242,7 +254,7 @@ export default function ProductsPage() {
     dragOverItem.current = null
     setDraggingIndex(null)
     setDragOverIndex(null)
-  }, [])
+  }, [toast])
 
   const handleDragEnd = useCallback(() => {
     dragItem.current = null
@@ -487,6 +499,7 @@ export default function ProductsPage() {
             onOpenChange={(open: boolean) => { setProductModalOpen(open); if (!open) setSelectedProduct(null) }}
             initialData={selectedProduct ?? undefined}
             onSave={fetchProducts}
+            externalCategories={categories.map((c) => ({ id: c.id, name: c.name }))}
           />
           <ProductDetailsModal
             open={detailsModalOpen}
