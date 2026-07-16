@@ -136,6 +136,8 @@ export default function ProductsPage() {
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
   const [categoryModalOpen, setCategoryModalOpen] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState<any>(null)
+  const [isImporting, setIsImporting] = useState(false)
+  const importFileRef = useRef<HTMLInputElement>(null)
 
   const fetchProducts = useCallback(async () => {
     setIsLoading(true)
@@ -176,6 +178,31 @@ export default function ProductsPage() {
     }
   }, [toast])
 
+
+  const handleImport = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!importFileRef.current) return
+    importFileRef.current.value = '' // reset so same file can be re-selected
+    if (!file) return
+
+    setIsImporting(true)
+    try {
+      const res = await ProductService.importProducts(file)
+      if (res.success && res.data) {
+        const { created, updated, errors, skipped_rows } = res.data
+        toast.success(
+          `تم الاستيراد: ${created} منتج جديد، ${updated} محدّث، ${errors} خطأ، ${skipped_rows} صف متجاهل`
+        )
+        fetchProducts()
+      } else {
+        toast.error('فشل الاستيراد', res.message || 'حدث خطأ أثناء معالجة الملف')
+      }
+    } catch (err: any) {
+      toast.error('خطأ أثناء الاستيراد', err.message || 'يرجى التحقق من الملف وإعادة المحاولة')
+    } finally {
+      setIsImporting(false)
+    }
+  }, [toast, fetchProducts])
 
   useEffect(() => {
     fetchProducts()
@@ -371,13 +398,30 @@ export default function ProductsPage() {
                   <Plus className="w-4 h-4 ms-2" />
                   إضافة منتج
                 </Button>
-                <Button variant="outline" className="border-[#E2E4E9] text-[13px]">
+                {/* تصدير — غير مستخدم حالياً */}
+                {/* <Button variant="outline" className="border-[#E2E4E9] text-[13px]">
                   <Download className="w-4 h-4 ms-2" />
                   تصدير
-                </Button>
-                <Button variant="outline" className="border-[#E2E4E9] text-[13px]">
-                  <Upload className="w-4 h-4 ms-2" />
-                  استيراد جماعي
+                </Button> */}
+                <input
+                  ref={importFileRef}
+                  type="file"
+                  accept=".csv,.xlsx,.xls,.txt"
+                  className="hidden"
+                  onChange={handleImport}
+                />
+                <Button
+                  variant="outline"
+                  className="border-[#E2E4E9] text-[13px]"
+                  disabled={isImporting}
+                  onClick={() => importFileRef.current?.click()}
+                >
+                  {isImporting ? (
+                    <Loader2 className="w-4 h-4 ms-2 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4 ms-2" />
+                  )}
+                  {isImporting ? 'جاري الاستيراد...' : 'استيراد جماعي'}
                 </Button>
               </div>
             }

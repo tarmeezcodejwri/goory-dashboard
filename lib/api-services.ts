@@ -70,6 +70,23 @@ export const ProductService = {
     return apiRequest<void>(`/products/${id}`, { method: 'DELETE' });
   },
 
+  /**
+   * Bulk-import products from a CSV / XLSX file.
+   * POST /products/import — multipart/form-data with field name "file".
+   * Returns: { created, updated, errors, skipped_rows, error_details }
+   */
+  async importProducts(file: File): Promise<ApiResponseEnvelope<{
+    created: number;
+    updated: number;
+    errors: number;
+    skipped_rows: number;
+    error_details: unknown[];
+  }>> {
+    const form = new FormData();
+    form.append('file', file);
+    return apiRequest(`/products/import`, { method: 'POST', body: form });
+  },
+
   // ── Sub-entity: Badges ──────────────────────────────────────────────────────
   async createBadge(
     productId: string,
@@ -494,9 +511,9 @@ export const BrandService = {
 //
 export const SettingsService = {
   // ── Wallet ──────────────────────────────────────────────────
-  /** GET /settings/wallet → { balance: float, is_active: boolean } */
-  async getWalletSettings(): Promise<ApiResponseEnvelope<{ balance: number; isActive: boolean }>> {
-    return apiRequest<{ balance: number; isActive: boolean }>('/settings/wallet');
+  /** GET /settings/wallet → { id: number, is_active: boolean } */
+  async getWalletSettings(): Promise<ApiResponseEnvelope<{ id: number; isActive: boolean }>> {
+    return apiRequest<{ id: number; isActive: boolean }>('/settings/wallet');
   },
 
   /**
@@ -543,19 +560,21 @@ export const SettingsService = {
   },
 
   // ── Store Brand ─────────────────────────────────────────────
-  /** GET /settings/store-brand */
+  /** GET /settings/store-brand → { id, name, logo_url, meta_description, email, phone } */
   async getStoreBrandSettings(): Promise<
     ApiResponseEnvelope<{
+      id: number;
       name: string;
-      logo: string | null;
+      logoUrl: string | null;
       metaDescription: string | null;
       email: string | null;
       phone: string | null;
     }>
   > {
     return apiRequest<{
+      id: number;
       name: string;
-      logo: string | null;
+      logoUrl: string | null;
       metaDescription: string | null;
       email: string | null;
       phone: string | null;

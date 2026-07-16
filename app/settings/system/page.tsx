@@ -7,12 +7,9 @@ import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
 import { useToast } from '@/hooks/use-toast'
 import {
   Save,
-  Bell,
-  Settings,
   DollarSign,
   Truck,
   Wallet,
@@ -24,39 +21,43 @@ import {
 } from 'lucide-react'
 import { SettingsService } from '@/lib/api-services'
 
-// ─── Sub-section loading/error state ─────────────────────────────────────────
+// Sub-section loading/error state
 type LoadState = 'idle' | 'loading' | 'error' | 'success'
 
 export default function SystemSettingsPage() {
   const { toast } = useToast()
 
-  // ── Wallet settings ────────────────────────────────────────────────────────
+  // Wallet settings
   const [walletEnabled, setWalletEnabled] = useState(false)
   const [walletLoad, setWalletLoad] = useState<LoadState>('loading')
   const [isSavingWallet, setIsSavingWallet] = useState(false)
 
-  // ── Tax settings ───────────────────────────────────────────────────────────
+  // Tax settings
   const [taxNumber, setTaxNumber] = useState('')
   const [taxPercentage, setTaxPercentage] = useState<number>(15)
   const [showInOrders, setShowInOrders] = useState(true)
   const [taxLoad, setTaxLoad] = useState<LoadState>('loading')
   const [isSavingTax, setIsSavingTax] = useState(false)
 
-  // ── Store brand settings ───────────────────────────────────────────────────
+  // Store brand settings
   const [storeName, setStoreName] = useState('')
   const [storeEmail, setStoreEmail] = useState('')
   const [storePhone, setStorePhone] = useState('')
   const [storeMetaDesc, setStoreMetaDesc] = useState('')
+  const [currentLogoUrl, setCurrentLogoUrl] = useState<string | null>(null)
+  const [logoFile, setLogoFile] = useState<File | null>(null)
+  const [logoPreview, setLogoPreview] = useState<string | null>(null)
+  const [isDraggingLogo, setIsDraggingLogo] = useState(false)
   const [brandLoad, setBrandLoad] = useState<LoadState>('loading')
   const [isSavingBrand, setIsSavingBrand] = useState(false)
 
-  // ── OTO integration settings ───────────────────────────────────────────────
+  // OTO integration settings
   const [otoApiKey, setOtoApiKey] = useState('')
   const [otoShippingAddress, setOtoShippingAddress] = useState('')
   const [otoLoad, setOtoLoad] = useState<LoadState>('loading')
   const [isSavingOto, setIsSavingOto] = useState(false)
 
-  // ── Fetch each settings group individually ─────────────────────────────────
+  // ── Fetch functions ─────────────────────────────────────────────────────────
 
   const fetchWallet = useCallback(async () => {
     setWalletLoad('loading')
@@ -97,6 +98,8 @@ export default function SystemSettingsPage() {
         setStoreEmail(res.data.email ?? '')
         setStorePhone(res.data.phone ?? '')
         setStoreMetaDesc(res.data.metaDescription ?? '')
+        // API returns logo_url which camelCase-converts to logoUrl
+        setCurrentLogoUrl(res.data.logoUrl ?? null)
       }
       setBrandLoad('success')
     } catch (err: any) {
@@ -127,7 +130,40 @@ export default function SystemSettingsPage() {
     fetchOto()
   }, [fetchWallet, fetchTax, fetchStoreBrand, fetchOto])
 
-  // ── Save handlers ──────────────────────────────────────────────────────────
+  // ── Logo file helpers ───────────────────────────────────────────────────────
+
+  const applyLogoFile = (file: File) => {
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+    if (!allowed.includes(file.type)) {
+      toast.error('نوع الملف غير مدعوم', 'يُسمح فقط بـ JPG / PNG / WebP')
+      return
+    }
+    setLogoFile(file)
+    const reader = new FileReader()
+    reader.onload = (e) => setLogoPreview(e.target?.result as string)
+    reader.readAsDataURL(file)
+  }
+
+  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) applyLogoFile(file)
+    // reset input so the same file can be re-picked
+    e.target.value = ''
+  }
+
+  const handleLogoDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    setIsDraggingLogo(false)
+    const file = e.dataTransfer.files?.[0]
+    if (file) applyLogoFile(file)
+  }
+
+  const clearLogoSelection = () => {
+    setLogoFile(null)
+    setLogoPreview(null)
+  }
+
+  // ── Save handlers ───────────────────────────────────────────────────────────
 
   const handleSaveWallet = async () => {
     setIsSavingWallet(true)
@@ -165,8 +201,15 @@ export default function SystemSettingsPage() {
         email: storeEmail || null,
         phone: storePhone || null,
         metaDescription: storeMetaDesc || null,
+        // Only include logo when a new file is selected
+        ...(logoFile ? { logo: logoFile } : {}),
       })
       toast.success('تم حفظ بيانات المتجر بنجاح')
+      // Refresh so we get the new logo_url from the server
+      if (logoFile) {
+        clearLogoSelection()
+        fetchStoreBrand()
+      }
     } catch (err: any) {
       toast.error('فشل حفظ بيانات المتجر', err.message || 'يرجى المحاولة مرة أخرى')
     } finally {
@@ -189,7 +232,8 @@ export default function SystemSettingsPage() {
     }
   }
 
-  // ── Section wrapper ────────────────────────────────────────────────────────
+  // ── Inline sub-components ───────────────────────────────────────────────────
+
   function SectionLoader({ state }: { state: LoadState }) {
     if (state !== 'loading') return null
     return (
@@ -215,6 +259,9 @@ export default function SystemSettingsPage() {
     )
   }
 
+  // New preview takes priority over the stored server URL
+  const logoDisplaySrc = logoPreview ?? currentLogoUrl
+
   return (
     <DashboardShell>
       <div className="space-y-6">
@@ -224,7 +271,7 @@ export default function SystemSettingsPage() {
           description="إدارة إعدادات المتجر والضريبة والمحفظة وتكامل OTO"
         />
 
-        {/* ── Wallet Settings ─────────────────────────────────────────────── */}
+        {/* ── Wallet ─────────────────────────────────────────────────────────── */}
         <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -236,11 +283,9 @@ export default function SystemSettingsPage() {
               onClick={handleSaveWallet}
               disabled={isSavingWallet || walletLoad === 'loading'}
             >
-              {isSavingWallet ? (
-                <Loader2 className="h-4 w-4 animate-spin ms-2" />
-              ) : (
-                <Save className="h-4 w-4 ms-2" />
-              )}
+              {isSavingWallet
+                ? <Loader2 className="h-4 w-4 animate-spin ms-2" />
+                : <Save className="h-4 w-4 ms-2" />}
               حفظ
             </Button>
           </div>
@@ -261,7 +306,7 @@ export default function SystemSettingsPage() {
           )}
         </div>
 
-        {/* ── Tax Settings ─────────────────────────────────────────────────── */}
+        {/* ── Tax ────────────────────────────────────────────────────────────── */}
         <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -273,11 +318,9 @@ export default function SystemSettingsPage() {
               onClick={handleSaveTax}
               disabled={isSavingTax || taxLoad === 'loading'}
             >
-              {isSavingTax ? (
-                <Loader2 className="h-4 w-4 animate-spin ms-2" />
-              ) : (
-                <Save className="h-4 w-4 ms-2" />
-              )}
+              {isSavingTax
+                ? <Loader2 className="h-4 w-4 animate-spin ms-2" />
+                : <Save className="h-4 w-4 ms-2" />}
               حفظ
             </Button>
           </div>
@@ -289,9 +332,7 @@ export default function SystemSettingsPage() {
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="tax-number" className="text-sm text-slate-700">
-                    الرقم الضريبي
-                  </Label>
+                  <Label htmlFor="tax-number" className="text-sm text-slate-700">الرقم الضريبي</Label>
                   <Input
                     id="tax-number"
                     value={taxNumber}
@@ -326,7 +367,7 @@ export default function SystemSettingsPage() {
           )}
         </div>
 
-        {/* ── Store Brand Settings ──────────────────────────────────────────── */}
+        {/* ── Store Brand ─────────────────────────────────────────────────────── */}
         <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -338,11 +379,9 @@ export default function SystemSettingsPage() {
               onClick={handleSaveBrand}
               disabled={isSavingBrand || brandLoad === 'loading'}
             >
-              {isSavingBrand ? (
-                <Loader2 className="h-4 w-4 animate-spin ms-2" />
-              ) : (
-                <Save className="h-4 w-4 ms-2" />
-              )}
+              {isSavingBrand
+                ? <Loader2 className="h-4 w-4 animate-spin ms-2" />
+                : <Save className="h-4 w-4 ms-2" />}
               حفظ
             </Button>
           </div>
@@ -351,55 +390,134 @@ export default function SystemSettingsPage() {
           <SectionLoader state={brandLoad} />
 
           {brandLoad !== 'loading' && brandLoad !== 'error' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="store-name" className="text-sm text-slate-700">اسم المتجر</Label>
-                <Input
-                  id="store-name"
-                  value={storeName}
-                  onChange={(e) => setStoreName(e.target.value)}
-                  placeholder="الجوري"
-                />
+            <div className="space-y-5">
+
+              {/* Logo upload */}
+              <div className="space-y-2">
+                <Label className="text-sm text-slate-700">شعار المتجر (اختياري)</Label>
+                <div className="flex flex-col sm:flex-row gap-4 items-start">
+
+                  {/* Thumbnail */}
+                  <div className="shrink-0">
+                    {logoDisplaySrc ? (
+                      <div className="relative w-24 h-24 rounded-xl border border-slate-200 overflow-hidden bg-slate-50 group">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={logoDisplaySrc}
+                          alt="شعار المتجر"
+                          className="w-full h-full object-contain p-1"
+                        />
+                        {/* Cancel new-file badge */}
+                        {logoPreview && (
+                          <>
+                            <button
+                              onClick={clearLogoSelection}
+                              title="إلغاء الاختيار"
+                              className="absolute top-1 left-1 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                            <span className="absolute bottom-0 inset-x-0 text-center text-[10px] bg-[#1B2A8C]/80 text-white py-0.5">
+                              جديد
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="w-24 h-24 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 flex items-center justify-center">
+                        <Store className="h-8 w-8 text-slate-300" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Drop zone */}
+                  <div
+                    onDragOver={(e) => { e.preventDefault(); setIsDraggingLogo(true) }}
+                    onDragLeave={() => setIsDraggingLogo(false)}
+                    onDrop={handleLogoDrop}
+                    onClick={() => document.getElementById('logo-file-input')?.click()}
+                    className={[
+                      'flex-1 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors cursor-pointer min-h-[96px]',
+                      isDraggingLogo
+                        ? 'border-[#1B2A8C] bg-[#1B2A8C]/5'
+                        : 'border-slate-200 hover:border-[#1B2A8C]/50 hover:bg-slate-50',
+                    ].join(' ')}
+                  >
+                    <input
+                      id="logo-file-input"
+                      type="file"
+                      accept="image/jpeg,image/jpg,image/png,image/webp"
+                      className="hidden"
+                      onChange={handleLogoChange}
+                    />
+                    <p className="text-sm text-slate-500">
+                      {logoFile
+                        ? (
+                          <span className="font-medium text-[#1B2A8C]">{logoFile.name}</span>
+                        )
+                        : (
+                          <>
+                            اسحب صورة هنا أو{' '}
+                            <span className="font-medium text-[#1B2A8C] underline underline-offset-2">
+                              اختر ملفاً
+                            </span>
+                          </>
+                        )}
+                    </p>
+                    <p className="text-xs text-slate-400">JPG &middot; PNG &middot; WebP</p>
+                  </div>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="store-email" className="text-sm text-slate-700">
-                  البريد الإلكتروني
-                </Label>
-                <Input
-                  id="store-email"
-                  type="email"
-                  value={storeEmail}
-                  onChange={(e) => setStoreEmail(e.target.value)}
-                  placeholder="info@store.com"
-                  dir="ltr"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="store-phone" className="text-sm text-slate-700">رقم الهاتف</Label>
-                <Input
-                  id="store-phone"
-                  value={storePhone}
-                  onChange={(e) => setStorePhone(e.target.value)}
-                  placeholder="+966 5x xxx xxxx"
-                  dir="ltr"
-                />
-              </div>
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="store-meta" className="text-sm text-slate-700">
-                  وصف SEO (meta description)
-                </Label>
-                <Input
-                  id="store-meta"
-                  value={storeMetaDesc}
-                  onChange={(e) => setStoreMetaDesc(e.target.value)}
-                  placeholder="وصف قصير للمتجر يظهر في نتائج البحث..."
-                />
+
+              {/* Text fields */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="store-name" className="text-sm text-slate-700">اسم المتجر</Label>
+                  <Input
+                    id="store-name"
+                    value={storeName}
+                    onChange={(e) => setStoreName(e.target.value)}
+                    placeholder="الجوري"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="store-email" className="text-sm text-slate-700">البريد الإلكتروني</Label>
+                  <Input
+                    id="store-email"
+                    type="email"
+                    value={storeEmail}
+                    onChange={(e) => setStoreEmail(e.target.value)}
+                    placeholder="info@store.com"
+                    dir="ltr"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="store-phone" className="text-sm text-slate-700">رقم الهاتف</Label>
+                  <Input
+                    id="store-phone"
+                    value={storePhone}
+                    onChange={(e) => setStorePhone(e.target.value)}
+                    placeholder="+966 5x xxx xxxx"
+                    dir="ltr"
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="store-meta" className="text-sm text-slate-700">
+                    وصف SEO (meta description)
+                  </Label>
+                  <Input
+                    id="store-meta"
+                    value={storeMetaDesc}
+                    onChange={(e) => setStoreMetaDesc(e.target.value)}
+                    placeholder="وصف قصير للمتجر يظهر في نتائج البحث..."
+                  />
+                </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* ── OTO Integration ───────────────────────────────────────────────── */}
+        {/* ── OTO ────────────────────────────────────────────────────────────── */}
         <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -411,11 +529,9 @@ export default function SystemSettingsPage() {
               onClick={handleSaveOto}
               disabled={isSavingOto || otoLoad === 'loading'}
             >
-              {isSavingOto ? (
-                <Loader2 className="h-4 w-4 animate-spin ms-2" />
-              ) : (
-                <Save className="h-4 w-4 ms-2" />
-              )}
+              {isSavingOto
+                ? <Loader2 className="h-4 w-4 animate-spin ms-2" />
+                : <Save className="h-4 w-4 ms-2" />}
               حفظ
             </Button>
           </div>
@@ -426,9 +542,7 @@ export default function SystemSettingsPage() {
           {otoLoad !== 'loading' && otoLoad !== 'error' && (
             <div className="grid grid-cols-1 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="oto-api-key" className="text-sm text-slate-700">
-                  OTO API Key
-                </Label>
+                <Label htmlFor="oto-api-key" className="text-sm text-slate-700">OTO API Key</Label>
                 <Input
                   id="oto-api-key"
                   value={otoApiKey}
@@ -439,9 +553,7 @@ export default function SystemSettingsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="oto-address" className="text-sm text-slate-700">
-                  عنوان الشحن الافتراضي
-                </Label>
+                <Label htmlFor="oto-address" className="text-sm text-slate-700">عنوان الشحن الافتراضي</Label>
                 <Input
                   id="oto-address"
                   value={otoShippingAddress}
@@ -453,16 +565,14 @@ export default function SystemSettingsPage() {
           )}
         </div>
 
-        {/* ── Roles & Permissions (static UI) ──────────────────────────────── */}
+        {/* ── Roles & Permissions (static) ──────────────────────────────────── */}
         <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4 sm:mb-6">
             <div>
               <h3 className="text-lg font-semibold text-slate-900">الأدوار والصلاحيات</h3>
               <p className="text-sm text-slate-500">إدارة الوصول لكل وحدة</p>
             </div>
-            <Button size="sm" variant="outline">
-              إضافة مستخدم
-            </Button>
+            <Button size="sm" variant="outline">إضافة مستخدم</Button>
           </div>
 
           <div className="overflow-x-auto">
@@ -477,35 +587,29 @@ export default function SystemSettingsPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {[
-                  { unit: 'لوحة التحكم', manager: true, editor: true, support: true },
-                  { unit: 'الطلبات', manager: true, editor: true, support: true },
-                  { unit: 'المنتجات', manager: true, editor: true, support: true },
-                  { unit: 'العملاء', manager: true, editor: true, support: true },
-                  { unit: 'التحكم بالتطبيق', manager: true, editor: false, support: false },
+                  { unit: 'لوحة التحكم',     manager: true,  editor: true,  support: true  },
+                  { unit: 'الطلبات',          manager: true,  editor: true,  support: true  },
+                  { unit: 'المنتجات',         manager: true,  editor: true,  support: true  },
+                  { unit: 'العملاء',          manager: true,  editor: true,  support: true  },
+                  { unit: 'التحكم بالتطبيق', manager: true,  editor: false, support: false },
                   { unit: 'التسويق / الكوبونات', manager: true, editor: true, support: false },
                 ].map((row) => (
                   <tr key={row.unit} className="text-right">
                     <td className="py-4 pr-4 font-medium text-slate-800">{row.unit}</td>
                     <td className="py-4">
-                      {row.manager ? (
-                        <Check className="mx-auto h-4 w-4 text-emerald-600" />
-                      ) : (
-                        <X className="mx-auto h-4 w-4 text-red-500" />
-                      )}
+                      {row.manager
+                        ? <Check className="mx-auto h-4 w-4 text-emerald-600" />
+                        : <X className="mx-auto h-4 w-4 text-red-500" />}
                     </td>
                     <td className="py-4">
-                      {row.editor ? (
-                        <Check className="mx-auto h-4 w-4 text-emerald-600" />
-                      ) : (
-                        <X className="mx-auto h-4 w-4 text-red-500" />
-                      )}
+                      {row.editor
+                        ? <Check className="mx-auto h-4 w-4 text-emerald-600" />
+                        : <X className="mx-auto h-4 w-4 text-red-500" />}
                     </td>
                     <td className="py-4">
-                      {row.support ? (
-                        <Check className="mx-auto h-4 w-4 text-emerald-600" />
-                      ) : (
-                        <X className="mx-auto h-4 w-4 text-red-500" />
-                      )}
+                      {row.support
+                        ? <Check className="mx-auto h-4 w-4 text-emerald-600" />
+                        : <X className="mx-auto h-4 w-4 text-red-500" />}
                     </td>
                   </tr>
                 ))}
@@ -514,7 +618,7 @@ export default function SystemSettingsPage() {
           </div>
         </div>
 
-        {/* ── Payment Methods & Shipping Zones: Backend note ───────────────── */}
+        {/* ── Backend note ───────────────────────────────────────────────────── */}
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 flex gap-3">
           <AlertTriangle className="h-5 w-5 shrink-0 text-amber-500 mt-0.5" />
           <div className="space-y-1">
@@ -528,6 +632,7 @@ export default function SystemSettingsPage() {
             </p>
           </div>
         </div>
+
       </div>
     </DashboardShell>
   )
