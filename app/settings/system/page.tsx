@@ -18,8 +18,10 @@ import {
   Loader2,
   AlertTriangle,
   Store,
+  Landmark,
 } from 'lucide-react'
 import { SettingsService } from '@/lib/api-services'
+import { ApiError } from '@/lib/api-client'
 
 // Sub-section loading/error state
 type LoadState = 'idle' | 'loading' | 'error' | 'success'
@@ -56,6 +58,13 @@ export default function SystemSettingsPage() {
   const [otoShippingAddress, setOtoShippingAddress] = useState('')
   const [otoLoad, setOtoLoad] = useState<LoadState>('loading')
   const [isSavingOto, setIsSavingOto] = useState(false)
+
+  // Bank transfer account shown to customers who pay by "تحويل بنكي"
+  const [bankName, setBankName] = useState('')
+  const [bankAccountHolder, setBankAccountHolder] = useState('')
+  const [bankIban, setBankIban] = useState('')
+  const [bankLoad, setBankLoad] = useState<LoadState>('loading')
+  const [isSavingBank, setIsSavingBank] = useState(false)
 
   // ── Fetch functions ─────────────────────────────────────────────────────────
 
@@ -123,12 +132,29 @@ export default function SystemSettingsPage() {
     }
   }, [toast])
 
+  const fetchBankTransfer = useCallback(async () => {
+    setBankLoad('loading')
+    try {
+      const res = await SettingsService.getBankTransferSettings()
+      if (res.success && res.data) {
+        setBankName(res.data.bankName ?? '')
+        setBankAccountHolder(res.data.accountHolder ?? '')
+        setBankIban(res.data.iban ?? '')
+      }
+      setBankLoad('success')
+    } catch (err) {
+      setBankLoad('error')
+      toast.error('فشل تحميل بيانات التحويل البنكي', (err instanceof Error && err.message) || 'تحقق من الاتصال بالخادم')
+    }
+  }, [toast])
+
   useEffect(() => {
     fetchWallet()
     fetchTax()
     fetchStoreBrand()
     fetchOto()
-  }, [fetchWallet, fetchTax, fetchStoreBrand, fetchOto])
+    fetchBankTransfer()
+  }, [fetchWallet, fetchTax, fetchStoreBrand, fetchOto, fetchBankTransfer])
 
   // ── Logo file helpers ───────────────────────────────────────────────────────
 
@@ -232,6 +258,27 @@ export default function SystemSettingsPage() {
     }
   }
 
+  const handleSaveBank = async () => {
+    setIsSavingBank(true)
+    try {
+      await SettingsService.updateBankTransfer({
+        bankName: bankName.trim() || null,
+        accountHolder: bankAccountHolder.trim() || null,
+        iban: bankIban.trim() || null,
+      })
+      toast.success('تم حفظ بيانات التحويل البنكي بنجاح')
+      // Reload to show the IBAN as the server stored it (spaces removed, upper-case)
+      fetchBankTransfer()
+    } catch (err) {
+      // Show the backend's Arabic field message (e.g. an invalid IBAN) over the generic one
+      const fieldError = err instanceof ApiError ? Object.values(err.errors ?? {}).flat()[0] : undefined
+      const message = err instanceof Error ? err.message : undefined
+      toast.error('فشل حفظ بيانات التحويل البنكي', fieldError || message || 'يرجى المحاولة مرة أخرى')
+    } finally {
+      setIsSavingBank(false)
+    }
+  }
+
   // ── Inline sub-components ───────────────────────────────────────────────────
 
   function SectionLoader({ state }: { state: LoadState }) {
@@ -268,7 +315,7 @@ export default function SystemSettingsPage() {
         <PageHeader
           title="إعدادات النظام"
           breadcrumb="الرئيسية / الإعدادات / النظام"
-          description="إدارة إعدادات المتجر والضريبة والمحفظة وتكامل OTO"
+          description="إدارة إعدادات المتجر والضريبة والمحفظة وتكامل OTO والتحويل البنكي"
         />
 
         {/* ── Wallet ─────────────────────────────────────────────────────────── */}
@@ -560,6 +607,73 @@ export default function SystemSettingsPage() {
                   onChange={(e) => setOtoShippingAddress(e.target.value)}
                   placeholder="المملكة العربية السعودية، الرياض..."
                 />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ── Bank transfer ──────────────────────────────────────────────────── */}
+        <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Landmark className="h-5 w-5 text-[#1B2A8C]" />
+              <h3 className="text-base font-semibold text-slate-900">بيانات التحويل البنكي</h3>
+            </div>
+            <Button
+              size="sm"
+              onClick={handleSaveBank}
+              disabled={isSavingBank || bankLoad === 'loading'}
+            >
+              {isSavingBank
+                ? <Loader2 className="h-4 w-4 animate-spin ms-2" />
+                : <Save className="h-4 w-4 ms-2" />}
+              حفظ
+            </Button>
+          </div>
+
+          <SectionError state={bankLoad} onRetry={fetchBankTransfer} />
+          <SectionLoader state={bankLoad} />
+
+          {bankLoad !== 'loading' && bankLoad !== 'error' && (
+            <div className="space-y-4">
+              <p className="text-xs text-slate-500">
+                تظهر هذه البيانات للعميل عند اختيار الدفع بالتحويل البنكي وفي صفحة الطلب. إذا تُرك رقم الآيبان
+                فارغاً فلن تظهر أي بيانات حساب للعميل.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="bank-name" className="text-sm text-slate-700">اسم البنك</Label>
+                  <Input
+                    id="bank-name"
+                    value={bankName}
+                    onChange={(e) => setBankName(e.target.value)}
+                    placeholder="مصرف الراجحي"
+                    maxLength={100}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="bank-holder" className="text-sm text-slate-700">اسم صاحب الحساب</Label>
+                  <Input
+                    id="bank-holder"
+                    value={bankAccountHolder}
+                    onChange={(e) => setBankAccountHolder(e.target.value)}
+                    placeholder="مؤسسة متجر الجوري للاتصالات"
+                    maxLength={150}
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="bank-iban" className="text-sm text-slate-700">رقم الآيبان (IBAN)</Label>
+                  <Input
+                    id="bank-iban"
+                    value={bankIban}
+                    onChange={(e) => setBankIban(e.target.value)}
+                    placeholder="SA00 0000 0000 0000 0000 0000"
+                    dir="ltr"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <p className="text-xs text-slate-400">يبدأ بـ SA ويتكون من 24 خانة</p>
+                </div>
               </div>
             </div>
           )}

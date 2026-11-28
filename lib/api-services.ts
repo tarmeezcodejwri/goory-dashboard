@@ -551,6 +551,7 @@ export const BrandService = {
 //   GET/PUT /settings/tax
 //   GET/PUT /settings/store-brand
 //   GET/PUT /settings/oto
+//   GET/PUT /settings/bank-transfer
 //
 // ⚠️  IMPORTANT: There are NO /settings/payment-methods or /settings/shipping-zones
 // endpoints — payment methods are seeded by the backend, shipping zones are not
@@ -674,6 +675,32 @@ export const SettingsService = {
     return apiRequest<void>('/settings/oto', {
       method: 'PUT',
       body: JSON.stringify(payload),
+    });
+  },
+
+  // ── Bank transfer ───────────────────────────────────────────
+  /** GET /settings/bank-transfer → { id, bank_name, account_holder, iban } (all nullable) */
+  async getBankTransferSettings(): Promise<
+    ApiResponseEnvelope<{ bankName: string | null; accountHolder: string | null; iban: string | null }>
+  > {
+    return apiRequest<{ bankName: string | null; accountHolder: string | null; iban: string | null }>(
+      '/settings/bank-transfer'
+    );
+  },
+
+  /**
+   * PUT /settings/bank-transfer
+   * The account shown to customers who choose "تحويل بنكي". The backend strips spaces
+   * from the IBAN and rejects anything that isn't a 24-character Saudi IBAN.
+   */
+  async updateBankTransfer(payload: {
+    bankName: string | null;
+    accountHolder: string | null;
+    iban: string | null;
+  }): Promise<ApiResponseEnvelope<void>> {
+    return apiRequest<void>('/settings/bank-transfer', {
+      method: 'PUT',
+      body: JSON.stringify(payload), // api-client converts camelCase → snake_case
     });
   },
 };
