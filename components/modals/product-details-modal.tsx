@@ -1,17 +1,69 @@
 'use client'
 
-import { X, Star } from 'lucide-react'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { createElement, Fragment, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { Separator } from '@/components/ui/separator'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import type { Product } from '@/types'
 
 interface ProductDetailsModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   product: Product | null
+}
+
+const DESCRIPTION_TAGS = new Set([
+  'b', 'blockquote', 'br', 'div', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'i', 'li', 'ol', 'p', 's', 'strong', 'sub', 'sup', 'u', 'ul',
+])
+
+function renderDescriptionChildren(parent: ParentNode): ReactNode[] {
+  return Array.from(parent.childNodes, (node, index) => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent
+    if (!(node instanceof HTMLElement)) return null
+
+    const tag = node.localName
+    if (tag === 'br') return <br key={index} />
+
+    const children = renderDescriptionChildren(node)
+    if (DESCRIPTION_TAGS.has(tag)) return createElement(tag, { key: index }, children)
+
+    return <Fragment key={index}>{children}</Fragment>
+  })
+}
+
+function parseDescription(description: string): ReactNode {
+  const value = description.trim()
+  if (!/<(?:[a-z][\w:-]*[\s/>]|!--)/i.test(value)) return value
+  if (typeof document === 'undefined') return null
+
+  // Parse imported markup in an inert template and render only text and formatting tags.
+  const template = document.createElement('template')
+  template.innerHTML = value
+  const content = template.content
+  content.querySelectorAll('script, style, template, iframe, object, noscript, title, svg, math')
+    .forEach((element) => element.remove())
+
+  return content.textContent?.trim() ? renderDescriptionChildren(content) : null
+}
+
+function ProductDescription({ description }: { description: string }) {
+  const content = parseDescription(description)
+  return (
+    <div
+      className={cn(
+        'text-start text-[13px] leading-7 text-slate-700 [overflow-wrap:anywhere]',
+        Array.isArray(content)
+          ? 'space-y-2 [&_p:empty]:hidden [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:ps-5 [&_blockquote]:border-s-2 [&_blockquote]:ps-3 [&_strong,&_b]:font-semibold'
+          : 'whitespace-pre-wrap',
+      )}
+    >
+      {content || 'لا يوجد وصف للمنتج.'}
+    </div>
+  )
 }
 
 export function ProductDetailsModal({ open, onOpenChange, product }: ProductDetailsModalProps) {
@@ -36,14 +88,16 @@ export function ProductDetailsModal({ open, onOpenChange, product }: ProductDeta
           style={{ borderColor: '#E2E4E9' }}
         >
           <button
+            type="button"
+            aria-label="إغلاق"
             onClick={() => onOpenChange(false)}
             className="flex items-center justify-center w-7 h-7 rounded-md hover:bg-slate-100 transition-colors"
           >
             <X className="h-4 w-4" style={{ color: '#9CA3AF' }} />
           </button>
-          <span className="text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
+          <DialogTitle className="text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
             تفاصيل المنتج
-          </span>
+          </DialogTitle>
         </div>
 
         {/* Body */}
@@ -98,15 +152,13 @@ export function ProductDetailsModal({ open, onOpenChange, product }: ProductDeta
           </div>
 
           {/* Right: description, tags, dates */}
-          <div className="flex-1 px-5 py-5 space-y-4">
+          <div className="min-w-0 flex-1 px-5 py-5 space-y-4">
             {/* Description */}
             <div>
               <h4 className="text-[13px] font-semibold text-right mb-2" style={{ color: '#374151' }}>
                 وصف المنتج
               </h4>
-              <p className="text-[13px] leading-relaxed text-right" style={{ color: '#6A7282' }}>
-                {product.description || 'لا يوجد وصف للمنتج.'}
-              </p>
+              <ProductDescription description={product.description} />
             </div>
 
             <Separator style={{ borderColor: '#F3F4F6' }} />

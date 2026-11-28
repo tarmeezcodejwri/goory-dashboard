@@ -12,6 +12,21 @@ interface RichTextEditorProps {
   placeholder?: string
   rows?: number
   dir?: 'rtl' | 'ltr'
+  ariaLabel?: string
+}
+
+function toEditorHtml(value: string) {
+  if (!value) return '<p></p>'
+  if (/<(?:[a-z][\w:-]*[\s/>]|!--)/i.test(value)) {
+    if (typeof document === 'undefined') return ''
+    const template = document.createElement('template')
+    template.innerHTML = value
+    template.content.querySelectorAll('script, style, template, iframe, object, noscript, link, img, video, audio, svg, math')
+      .forEach((element) => element.remove())
+    return template.innerHTML
+  }
+  const escaped = value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return escaped.split(/\r?\n/).map((line) => `<p>${line}</p>`).join('')
 }
 
 export function RichTextEditor({
@@ -20,6 +35,7 @@ export function RichTextEditor({
   placeholder = '',
   rows = 6,
   dir = 'rtl',
+  ariaLabel,
 }: RichTextEditorProps) {
   const [linkUrl, setLinkUrl] = useState('')
   const [showLinkInput, setShowLinkInput] = useState(false)
@@ -28,8 +44,9 @@ export function RichTextEditor({
     immediatelyRender: false,
     extensions: [
       StarterKit.configure({
+        link: false,
         heading: {
-          levels: [1, 2],
+          levels: [1, 2, 3, 4, 5, 6],
         },
       }),
       LinkExtension.configure({
@@ -41,25 +58,26 @@ export function RichTextEditor({
         },
       }),
     ],
-    content: value || '',
+    content: toEditorHtml(value),
     editorProps: {
       attributes: {
         dir,
-        class: 'rich-editor-content focus:outline-none',
+        role: 'textbox',
+        'aria-multiline': 'true',
+        ...(ariaLabel && { 'aria-label': ariaLabel }),
       },
     },
     onUpdate: ({ editor }) => {
-      const html = editor.getHTML()
-      onChange(html === '<p></p>' ? '' : html)
+      onChange(editor.isEmpty ? '' : editor.getHTML())
     },
   })
 
   // Sync external value changes (e.g., form reset)
   useEffect(() => {
     if (!editor) return
-    const currentHTML = editor.getHTML()
-    if (currentHTML !== value && !editor.isFocused) {
-      editor.commands.setContent(value || '')
+    const content = toEditorHtml(value)
+    if (editor.getHTML() !== content && !editor.isFocused) {
+      editor.commands.setContent(content, { emitUpdate: false })
     }
   }, [value, editor])
 
@@ -87,7 +105,7 @@ export function RichTextEditor({
 
   return (
     <div
-      className="rounded-lg overflow-hidden"
+      className="rounded-lg overflow-hidden text-start"
       style={{ border: '1px solid #E2E4E9' }}
       dir={dir}
     >
@@ -200,12 +218,16 @@ export function RichTextEditor({
 
       {/* Editor Content */}
       <div
+        className="relative"
         style={{
           minHeight: `${rows * 24}px`,
           backgroundColor: '#FFFFFF',
         }}
       >
-        {editor && <EditorContent editor={editor} />}
+        {placeholder && !value && (
+          <span aria-hidden className="pointer-events-none absolute start-3 top-2.5 text-slate-400">{placeholder}</span>
+        )}
+        {editor && <EditorContent editor={editor} className="rich-editor-content" style={{ minHeight: 'inherit' }} />}
       </div>
     </div>
   )

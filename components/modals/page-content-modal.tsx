@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { X } from 'lucide-react'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Form, FormField, FormItem, FormControl, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
@@ -79,41 +80,57 @@ export function PageContentModal({ open, onOpenChange, initialData, onSave }: Pa
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
-      <DialogContent className="max-w-[640px]" dir="rtl">
-        <DialogTitle>{initialData ? 'تعديل الصفحة' : 'إضافة صفحة'}</DialogTitle>
+      <DialogContent className="h-fit max-w-[640px]" dir="rtl" showCloseButton={false}>
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
+          <DialogTitle className="text-lg font-bold text-[#1B2A8C]">
+            {initialData ? 'تعديل الصفحة' : 'إضافة صفحة'}
+          </DialogTitle>
+          <DialogClose render={<Button variant="ghost" size="icon" aria-label="إغلاق" disabled={saving} />}>
+            <X aria-hidden="true" />
+          </DialogClose>
+        </header>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="min-h-0 space-y-4 overflow-y-auto">
-            <div className="grid gap-4 sm:grid-cols-2">
-              {titleFields.map(({ name, label, dir }) => (
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {titleFields.map(({ name, label, dir }) => (
+                  <FormField key={name} control={form.control} name={name} render={({ field }) => (
+                    <FormItem>
+                      <FormLabel htmlFor={`page-${name}`}>{label}</FormLabel>
+                      <FormControl>
+                        <Input {...field} id={`page-${name}`} dir={dir} className="h-10 text-start" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                ))}
+                <FormField control={form.control} name="visible" render={({ field }) => (
+                  <FormItem className="flex min-h-10 items-center gap-2 space-y-0 self-end">
+                    <Switch id="page-visible" checked={field.value} onCheckedChange={field.onChange} />
+                    <FormLabel htmlFor="page-visible">عرض في المتجر</FormLabel>
+                  </FormItem>
+                )} />
+              </div>
+              {contentFields.map(({ name, label, dir }) => (
                 <FormField key={name} control={form.control} name={name} render={({ field }) => (
                   <FormItem>
-                    <FormLabel htmlFor={`page-${name}`}>{label}</FormLabel>
-                    <FormControl><Input {...field} id={`page-${name}`} dir={dir} /></FormControl>
+                    <fieldset className="min-w-0">
+                      <legend className="mb-2 text-sm font-medium">{label}</legend>
+                      <RichTextEditor value={field.value} onChange={field.onChange} dir={dir} rows={4} ariaLabel={label} />
+                    </fieldset>
                     <FormMessage />
                   </FormItem>
                 )} />
               ))}
-              <FormField control={form.control} name="visible" render={({ field }) => (
-                <FormItem className="flex items-center gap-2">
-                  <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} aria-labelledby="page-visibility-label" /></FormControl>
-                  <span id="page-visibility-label" className="text-sm font-medium">عرض في المتجر</span>
-                </FormItem>
-              )} />
             </div>
-            {contentFields.map(({ name, label, dir }) => (
-              <FormField key={name} control={form.control} name={name} render={({ field }) => (
-                <FormItem>
-                  <fieldset>
-                    <legend className="mb-2 text-sm font-medium">{label}</legend>
-                    <RichTextEditor value={field.value} onChange={field.onChange} dir={dir} rows={4} />
-                  </fieldset>
-                  <FormMessage />
-                </FormItem>
-              )} />
-            ))}
-            <Button type="submit" disabled={saving} className="w-full bg-[#1B2A8C] text-white">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ الصفحة'}
-            </Button>
+            <footer className="flex shrink-0 justify-end gap-2 border-t border-border px-4 py-3 sm:px-6">
+              <DialogClose render={<Button type="button" variant="outline" className="h-10 px-4" disabled={saving} />}>
+                إلغاء
+              </DialogClose>
+              <Button type="submit" disabled={saving} className="h-10 px-4">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ الصفحة'}
+              </Button>
+            </footer>
           </form>
         </Form>
       </DialogContent>

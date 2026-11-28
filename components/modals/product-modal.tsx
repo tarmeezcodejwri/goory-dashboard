@@ -9,6 +9,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Form, FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { RichTextEditor } from '@/components/ui/rich-text-editor'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
@@ -519,15 +520,14 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                   render={({ field }) => (
                     <FormItem>
                       <label style={fieldLabel}>الوصف التفصيلي</label>
-                      <FormControl>
-                        <textarea
-                          placeholder="أدخل الوصف التفصيلي هنا..."
-                          rows={4}
-                          className="w-full p-3 text-[13px] outline-none resize-none bg-white"
-                          style={{ ...fieldInput, height: 'auto', minHeight: '100px' }}
-                          {...field}
-                        />
-                      </FormControl>
+                      <RichTextEditor
+                        ariaLabel="الوصف التفصيلي"
+                        dir="rtl"
+                        rows={5}
+                        placeholder="أدخل الوصف التفصيلي هنا…"
+                        value={field.value ?? ''}
+                        onChange={field.onChange}
+                      />
                       <FormMessage />
                     </FormItem>
                   )}
