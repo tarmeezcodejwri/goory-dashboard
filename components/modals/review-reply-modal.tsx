@@ -1,13 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { X, Star } from 'lucide-react'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Form, FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form'
+import { Form, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import type { Review } from '@/types'
@@ -30,6 +30,7 @@ interface ReviewReplyModalProps {
 export function ReviewReplyModal({ open, onOpenChange, review, onSave }: ReviewReplyModalProps) {
   const { toast } = useToast()
   const [isLoading, setIsLoading] = useState(false)
+  const replyId = useId()
 
   const form = useForm<ReplyFormData>({
     resolver: zodResolver(replySchema),
@@ -57,38 +58,25 @@ export function ReviewReplyModal({ open, onOpenChange, review, onSave }: ReviewR
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        className="p-0 overflow-hidden gap-0 flex flex-col"
-        style={{
-          maxWidth: '480px',
-          width: '95vw',
-          borderRadius: '16px',
-          boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
-        }}
-        dir="rtl"
-      >
+      <DialogContent showCloseButton={false} className="w-[calc(100vw-24px)] max-w-[480px]" dir="rtl">
         {/* Header */}
         <div
-          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
-          style={{ borderColor: '#E2E4E9' }}
+          className="flex shrink-0 items-center justify-between border-b border-goory-border px-4 py-3 sm:px-5"
         >
-          <button
+          <DialogTitle className="text-base font-bold text-goory-blue">الرد على التقييم</DialogTitle>
+          <Button
+            type="button"
+            aria-label="إغلاق نافذة الرد"
+            variant="ghost"
+            size="icon"
             onClick={() => onOpenChange(false)}
-            className="flex items-center justify-center w-7 h-7 rounded-md hover:bg-slate-100 transition-colors"
           >
-            <X className="h-4 w-4" style={{ color: '#9CA3AF' }} />
-          </button>
-          <span
-            className="text-[16px] font-bold"
-            style={{ color: '#1B2A8C', lineHeight: '24px' }}
-          >
-            الرد على التقييم
-          </span>
+            <X className="size-4 text-goory-muted" />
+          </Button>
         </div>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col flex-1 overflow-hidden">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-col overflow-hidden">
             {/* Body */}
             <div className="px-4 sm:px-5 py-4 sm:py-5 space-y-4 overflow-y-auto flex-1">
               {/* Review Preview Card */}
@@ -96,12 +84,14 @@ export function ReviewReplyModal({ open, onOpenChange, review, onSave }: ReviewR
                 className="rounded-lg px-4 py-3 space-y-1"
                 style={{ border: '1px solid #E2E4E9', backgroundColor: '#FAFAFA' }}
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex gap-0.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[13px] font-semibold text-goory-ink">{review.customerName}</span>
+                  <div role="img" aria-label={`التقييم ${review.rating} من 5`} className="flex shrink-0 gap-0.5">
                     {Array.from({ length: 5 }).map((_, i) => (
                       <Star
                         key={i}
-                        className="h-4 w-4"
+                        aria-hidden="true"
+                        className="size-4"
                         style={{
                           fill: i < review.rating ? '#F59E0B' : 'none',
                           color: i < review.rating ? '#F59E0B' : '#D1D5DB',
@@ -109,9 +99,6 @@ export function ReviewReplyModal({ open, onOpenChange, review, onSave }: ReviewR
                       />
                     ))}
                   </div>
-                  <span className="text-[13px] font-semibold" style={{ color: '#111827' }}>
-                    {review.customerName}
-                  </span>
                 </div>
                 <p className="text-[12px] text-right" style={{ color: '#6A7282' }}>
                   &quot;{review.comment}&quot;
@@ -122,28 +109,19 @@ export function ReviewReplyModal({ open, onOpenChange, review, onSave }: ReviewR
               <FormField
                 control={form.control}
                 name="reply"
-                render={({ field }) => (
+                render={({ field, fieldState }) => (
                   <FormItem>
-                    <div
-                      className="text-[12px] text-right mb-1.5"
-                      style={{ color: '#6A7282' }}
-                    >
-                      ردّك
-                    </div>
-                    <FormControl>
-                      <Textarea
-                        placeholder="شكراً جزيلاً على تقييمك الرائع! يسعدنا أنك استمتعت بتجربة الجوري..."
-                        rows={4}
-                        {...field}
-                        className="text-[13px] text-right resize-none"
-                        style={{
-                          border: '1px solid #E2E4E9',
-                          borderRadius: '8px',
-                          backgroundColor: '#FFFFFF',
-                        }}
-                      />
-                    </FormControl>
-                    <FormMessage />
+                    <FormLabel htmlFor={replyId} className="text-xs text-goory-muted">ردّك</FormLabel>
+                    <Textarea
+                      id={replyId}
+                      aria-invalid={fieldState.invalid}
+                      aria-describedby={fieldState.invalid ? `${replyId}-error` : undefined}
+                      placeholder="شكراً جزيلاً على تقييمك الرائع! يسعدنا أنك استمتعت بتجربة الجوري..."
+                      rows={4}
+                      {...field}
+                      className="min-h-24 resize-none border-goory-border bg-white text-start text-[13px]"
+                    />
+                    <FormMessage id={`${replyId}-error`} />
                   </FormItem>
                 )}
               />
@@ -155,8 +133,7 @@ export function ReviewReplyModal({ open, onOpenChange, review, onSave }: ReviewR
 
             {/* Footer */}
             <div
-              className="flex flex-col-reverse sm:flex-row items-center gap-2 sm:gap-2.5 px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
-              style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
+              className="flex shrink-0 flex-row-reverse items-center gap-2 border-t border-goory-border bg-goory-canvas px-4 py-3 sm:px-5"
             >
               <Button
                 type="submit"

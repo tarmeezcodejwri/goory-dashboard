@@ -1,7 +1,12 @@
+'use client'
+
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Home, ArrowRight } from 'lucide-react'
 
 export default function NotFound() {
+  const router = useRouter()
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <div className="text-center space-y-6 max-w-md">
@@ -29,13 +34,14 @@ export default function NotFound() {
             <Home className="h-4 w-4" />
             العودة للرئيسية
           </Link>
-          <Link
-            href="javascript:history.back()"
-            className="inline-flex items-center gap-2 border border-slate-200 text-slate-700 hover:bg-slate-50 px-6 py-2.5 rounded-lg text-sm font-medium transition-colors"
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="inline-flex cursor-pointer items-center gap-2 border border-slate-200 text-slate-700 hover:bg-slate-50 px-6 py-2.5 rounded-lg text-sm font-medium transition-colors"
           >
             <ArrowRight className="h-4 w-4 rtl:rotate-180" />
             رجوع
-          </Link>
+          </button>
         </div>
       </div>
     </div>

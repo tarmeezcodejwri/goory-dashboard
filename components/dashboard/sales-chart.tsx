@@ -1,67 +1,114 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import { formatCurrency } from '@/lib/utils'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import type { ChartData } from '@/types'
+import { cn, formatCurrencyNumber } from '@/lib/utils'
+import type { RevenueHistory } from '@/lib/api-mappers'
 
-const PERIODS = ['اليوم', 'أسبوع', 'شهر', 'سنة']
+const periods = [
+  { key: 'day', label: 'اليوم' },
+  { key: 'week', label: 'أسبوع' },
+  { key: 'month', label: 'شهر' },
+  { key: 'year', label: 'سنة' },
+] as const
 
-function createSalesData(period: string): ChartData[] {
-  const labels =
-    period === 'اليوم'
-      ? ['2ص', '6ص', '10ص', '2م', '6م', '10م']
-      : period === 'أسبوع'
-      ? ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد']
-      : ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+type Period = typeof periods[number]['key']
 
-  return labels.map((name) => ({
-    name,
-    value: Math.floor(Math.random() * 5500 + 1800),
-  }))
+const dateLabel = new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const monthLabel = new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', { month: 'short', timeZone: 'UTC' })
+
+function chartPoints(history: RevenueHistory, period: Period) {
+  if (period === 'day') {
+    return Array.from({ length: 12 }, (_, index) => ({
+      label: `${String(index * 2).padStart(2, '0')}:00`,
+      value: (history.hours[index * 2] ?? 0) + (history.hours[index * 2 + 1] ?? 0),
+    }))
+  }
+
+  const now = new Date(`${history.asOf}T00:00:00Z`)
+  if (period === 'year') {
+    const monthTotals: Record<string, number> = {}
+    for (const [day, value] of Object.entries(history.days)) {
+      const key = day.slice(0, 7)
+      monthTotals[key] = (monthTotals[key] ?? 0) + value
+    }
+    return Array.from({ length: 12 }, (_, index) => {
+      const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11 + index, 1))
+      return { label: monthLabel.format(date), value: monthTotals[date.toISOString().slice(0, 7)] ?? 0 }
+    })
+  }
+
+  const daysPerBar = period === 'month' ? 2 : 1
+  const count = period === 'month' ? 15 : 7
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(now)
+    date.setUTCDate(now.getUTCDate() - (count - index) * daysPerBar + 1)
+    const label = dateLabel.format(date)
+    let value = 0
+    for (let day = 0; day < daysPerBar; day++) {
+      value += history.days[date.toISOString().slice(0, 10)] ?? 0
+      date.setUTCDate(date.getUTCDate() + 1)
+    }
+    return { label, value }
+  })
 }
 
-export function SalesChart() {
-  const [selectedPeriod, setSelectedPeriod] = useState(PERIODS[2])
-  const salesData = useMemo(() => createSalesData(selectedPeriod), [selectedPeriod])
+export function SalesChart({ history }: { history?: RevenueHistory }) {
+  const [selectedPeriod, setSelectedPeriod] = useState<Period>('month')
+  const points = history ? chartPoints(history, selectedPeriod) : []
+  const maxValue = Math.max(1, ...points.map(({ value }) => value))
 
   return (
-    <div className="bg-white rounded-xl shadow-sm p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-slate-900">الإيرادات</h3>
-          <p className="text-sm text-slate-500">عرض سريع للمبيعات بحسب الفترة</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {PERIODS.map((period) => (
+    <section aria-labelledby="revenue-heading" className="min-w-0 rounded-2xl border border-goory-border bg-white p-3 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="revenue-heading" className="text-sm font-medium text-black">الإيرادات</h2>
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="فترة الإيرادات">
+          {periods.map(({ key, label }) => (
             <Button
-              key={period}
-              variant={period === selectedPeriod ? 'secondary' : 'outline'}
+              key={key}
+              variant="outline"
               size="sm"
-              onClick={() => setSelectedPeriod(period)}
+              className={cn(
+                "min-h-9 rounded-md border-goory-border px-2.5 text-xs sm:min-h-7",
+                key === selectedPeriod && "border-goory-blue bg-goory-blue text-white hover:bg-goory-blue/90 hover:text-white",
+              )}
+              disabled={!history}
+              aria-pressed={key === selectedPeriod}
+              onClick={() => setSelectedPeriod(key)}
             >
-              {period}
+              {label}
             </Button>
           ))}
         </div>
       </div>
-
-      <div className="mt-6 h-80">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={salesData}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-            <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={{ stroke: '#e2e8f0' }} />
-            <YAxis dataKey="value" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={{ stroke: '#e2e8f0' }} />
-            <Tooltip
-              formatter={(value) => [formatCurrency(Number(value)), 'المبيعات']}
-              contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', direction: 'rtl' }}
-            />
-            <Bar dataKey="value" fill="#1e40af" radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    </div>
+      {points.length ? (
+        <>
+        <ol className="mt-5 grid h-[132px] items-end gap-1 sm:mt-6 sm:h-[169px] sm:gap-2" style={{ gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))` }}>
+          {points.map(({ label, value }, index) => {
+            const title = `${label}، ${formatCurrencyNumber(value)} ر.س`
+            const isEdge = index === 0 || index === points.length - 1
+            const showLabel = isEdge || index % (selectedPeriod === 'week' ? 1 : 3) === 0
+            return (
+              <li key={label} className="flex h-full min-w-0 flex-col justify-end gap-1">
+                <span className="sr-only">{title}</span>
+                <div title={title} aria-hidden="true" className="flex h-full min-h-0 items-end">
+                  <span className="w-full rounded-t-md bg-goory-blue-soft hover:bg-[#dbe2ff]" style={{ height: `max(2px, ${value * 100 / maxValue}%)` }} />
+                </div>
+                <span aria-hidden="true" className={cn("hidden h-4 shrink-0 truncate text-[10px] text-goory-muted sm:block", !showLabel && "invisible")}>
+                  {label}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+        <div aria-hidden="true" className="mt-1 flex justify-between text-[10px] text-goory-muted sm:hidden">
+          <span>{points[0].label}</span>
+          <span>{points[points.length - 1].label}</span>
+        </div>
+        </>
+      ) : (
+        <p className="flex min-h-[169px] items-center justify-center text-sm text-goory-muted">بيانات الإيرادات حسب الفترة غير متاحة حاليًا.</p>
+      )}
+    </section>
   )
 }

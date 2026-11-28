@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, useRef, useCallback, useEffect, type DragEvent } from 'react'
-import { type ColumnDef } from '@tanstack/react-table'
-import { Plus, Upload, Download, Folder, Tag, GripVertical, Smartphone, FileText, ChevronLeft, ChevronRight, MoreVertical, Loader2 } from 'lucide-react'
+import { type ColumnDef, type OnChangeFn, type SortingState } from '@tanstack/react-table'
+import { Plus, Upload, Download, Folder, Tag, GripVertical, Smartphone, FileText, MoreVertical, Loader2 } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { PageHeader } from '@/components/layout/page-header'
 import { DataTable } from '@/components/tables/data-table'
@@ -16,10 +16,11 @@ import { ProductDetailsModal } from '@/components/modals/product-details-modal'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
 import { CategoryModal } from '@/components/modals/category-modal'
 import { BrandModal } from '@/components/modals/brand-modal'
-import { formatCurrency } from '@/lib/utils'
+import { CurrencyAmount } from '@/components/shared/currency-amount'
 import { ProductService, CategoryService, BrandService } from '@/lib/api-services'
 import { ApiError } from '@/lib/api-client'
 import { useToast } from '@/hooks/use-toast'
+import { usePaginatedList } from '@/hooks/use-paginated-list'
 import { useAuthStore } from '@/store/auth-store'
 import type { Product, Brand } from '@/types'
 
@@ -77,63 +78,18 @@ function IconBox({ type }: { type: 'phone' | 'file' }) {
   )
 }
 
-// Pagination
-function Pagination({
-  current,
-  total,
-  onChange,
-}: {
-  current: number
-  total: number
-  onChange: (p: number) => void
-}) {
-  return (
-    <div className="flex items-center gap-1" dir="ltr">
-      <button
-        onClick={() => onChange(Math.max(1, current - 1))}
-        className="flex h-7 w-7 items-center justify-center rounded-md border text-sm"
-        style={{ borderColor: '#E2E4E9', color: '#000' }}
-      >
-        <ChevronLeft className="h-4 w-4" />
-      </button>
-      {Array.from({ length: total }, (_, i) => i + 1).map((page) => (
-        <button
-          key={page}
-          onClick={() => onChange(page)}
-          className="flex h-7 w-7 items-center justify-center rounded-md border text-sm font-medium"
-          style={{
-            backgroundColor: page === current ? '#1B2A8C' : '#FFFFFF',
-            color: page === current ? '#FFFFFF' : '#000000',
-            borderColor: page === current ? '#1B2A8C' : '#E2E4E9',
-          }}
-        >
-          {page}
-        </button>
-      ))}
-      <button
-        onClick={() => onChange(Math.min(total, current + 1))}
-        className="flex h-7 w-7 items-center justify-center rounded-md border text-sm"
-        style={{ borderColor: '#E2E4E9', color: '#000' }}
-      >
-        <ChevronRight className="h-4 w-4" />
-      </button>
-    </div>
-  )
-}
-
 export default function ProductsPage() {
   const { toast } = useToast()
   const canEditProducts = useAuthStore((state) => state.admin?.permissions.includes('catalog.write') ?? false)
-  const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [sorting, setSorting] = useState<SortingState>([])
   const [productModalOpen, setProductModalOpen] = useState(false)
   const [detailsModalOpen, setDetailsModalOpen] = useState(false)
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
-  const [products, setProducts] = useState<Product[]>([])
+  const productChannelRequests = useRef(new Set<string>())
+  const [savingProductChannels, setSavingProductChannels] = useState<string[]>([])
   const [categories, setCategories] = useState<Category[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [currentPage, setCurrentPage] = useState(1)
   const dragItem = useRef<number | null>(null)
   const dragOverItem = useRef<number | null>(null)
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
@@ -147,23 +103,20 @@ export default function ProductsPage() {
   const [isImporting, setIsImporting] = useState(false)
   const importFileRef = useRef<HTMLInputElement>(null)
 
-  const fetchProducts = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const res = await ProductService.getAll()
-      if (res.success && res.data) {
-        setProducts(res.data)
-      } else {
-        setProducts([])
-        toast.error('فشل في تحميل المنتجات', res.message || 'حدث خطأ في استجابة الخادم')
-      }
-    } catch (err: any) {
-      setProducts([])
-      toast.error('خطأ أثناء تحميل المنتجات', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [toast])
+  const sort = sorting[0]
+  const fetchPage = useCallback((page: number, search: string, signal: AbortSignal) =>
+    ProductService.getPage({
+      page, search, status: statusFilter, sort: sort?.id, direction: sort?.desc ? 'desc' : 'asc',
+    }, signal), [sort, statusFilter])
+  const { search, setSearch, setPage, reload: fetchProducts, isLoading, data: products, meta, error } = usePaginatedList(fetchPage)
+
+  const changeSorting: OnChangeFn<SortingState> = (updater) => {
+    setSorting((current) => {
+      const next = typeof updater === 'function' ? updater(current) : updater
+      return next.slice(-1)
+    })
+    setPage(1)
+  }
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -242,16 +195,9 @@ export default function ProductsPage() {
   }, [toast, fetchProducts, fetchCategories, fetchBrands])
 
   useEffect(() => {
-    fetchProducts()
     fetchCategories()
     fetchBrands()
-  }, [fetchProducts, fetchCategories, fetchBrands])
-
-  const filteredProducts = products.filter((product) => {
-    const matchesSearch = !search || product.name.includes(search)
-    const matchesStatus = !statusFilter || product.status === statusFilter
-    return matchesSearch && matchesStatus
-  })
+  }, [fetchCategories, fetchBrands])
 
   const toggleCategory = async (id: string) => {
     const cat = categories.find((c) => c.id === id)
@@ -328,6 +274,25 @@ export default function ProductsPage() {
     setDragOverIndex(null)
   }, [])
 
+  async function saveProductChannel(product: Product, channel: 'siteEnabled' | 'appEnabled', checked: boolean) {
+    if (productChannelRequests.current.has(product.id)) return
+    productChannelRequests.current.add(product.id)
+    setSavingProductChannels((ids) => [...ids, product.id])
+    try {
+      const response = await ProductService.update(product.id, channel === 'siteEnabled'
+        ? { activeOnWebsite: checked }
+        : { activeOnApp: checked })
+      if (!response.success || !response.data) throw new Error(response.message || 'تعذّر تأكيد حفظ حالة المنتج')
+      fetchProducts()
+      toast.success('تم تحديث ظهور المنتج')
+    } catch (error) {
+      toast.error('فشل تحديث ظهور المنتج', error instanceof Error ? error.message : undefined)
+    } finally {
+      productChannelRequests.current.delete(product.id)
+      setSavingProductChannels((ids) => ids.filter((id) => id !== product.id))
+    }
+  }
+
   const columns: ColumnDef<Product>[] = [
     {
       accessorKey: 'image',
@@ -345,17 +310,26 @@ export default function ProductsPage() {
       accessorKey: 'name',
       header: 'الاسم',
       cell: ({ row }) => (
-        <div>
-          <p className="font-medium text-slate-800">{row.getValue('name')}</p>
-          <p className="text-xs text-slate-400">{row.original.categoryName}</p>
-        </div>
+        <span className="block max-w-72 truncate font-medium text-goory-ink" title={row.original.name}>{row.original.name}</span>
       ),
+    },
+    {
+      accessorKey: 'sku',
+      header: 'SKU',
+      cell: ({ row }) => <bdi className="font-mono text-goory-muted">{row.original.sku || '—'}</bdi>,
+    },
+    {
+      accessorKey: 'categoryName',
+      header: 'الفئة',
+      cell: ({ row }) => row.original.categoryName
+        ? <span className="rounded-full bg-goory-blue-soft px-2 py-0.5 text-[11px] text-goory-blue">{row.original.categoryName}</span>
+        : '—',
     },
     {
       accessorKey: 'price',
       header: 'السعر',
       cell: ({ row }) => (
-        <span className="font-medium tabular-nums">{formatCurrency(row.getValue('price'))}</span>
+        <CurrencyAmount className="font-medium tabular-nums" value={row.getValue('price')} />
       ),
     },
     {
@@ -370,38 +344,22 @@ export default function ProductsPage() {
         )
       },
     },
-    {
-      accessorKey: 'status',
-      header: 'الحالة',
-      cell: ({ row }) => (
+    ...([
+      { key: 'siteEnabled', label: 'الموقع' },
+      { key: 'appEnabled', label: 'التطبيق' },
+    ] as const).map(({ key, label }): ColumnDef<Product> => ({
+      accessorKey: key,
+      header: label,
+      enableSorting: false,
+      cell: ({ row: { original } }) => (
         <Switch
-          checked={row.original.status === 'active'}
-          disabled={!canEditProducts}
-          onCheckedChange={async (checked) => {
-            const nextStatus = checked ? 'active' : 'inactive'
-            setProducts((prev) =>
-              prev.map((p) =>
-                p.id === row.original.id ? { ...p, status: nextStatus } : p
-              )
-            )
-            try {
-              await ProductService.update(row.original.id, {
-                activeOnApp: checked,
-                activeOnWebsite: checked,
-              } as any)
-              toast.success('تم تحديث حالة المنتج بنجاح')
-            } catch (err) {
-              setProducts((prev) =>
-                prev.map((p) =>
-                  p.id === row.original.id ? { ...p, status: checked ? 'inactive' : 'active' } : p
-                )
-              )
-              toast.error('فشل تحديث حالة المنتج')
-            }
-          }}
+          aria-label={`ظهور ${original.name} على ${label}`}
+          checked={original[key] ?? false}
+          disabled={!canEditProducts || savingProductChannels.includes(original.id)}
+          onCheckedChange={(checked) => void saveProductChannel(original, key, checked)}
         />
       ),
-    },
+    })),
     {
       id: 'actions',
       header: 'الإجراءات',
@@ -475,7 +433,7 @@ export default function ProductsPage() {
                 key: 'status',
                 label: 'الحالة',
                 value: statusFilter,
-                onChange: setStatusFilter,
+                onChange: (value) => { setStatusFilter(value); setPage(1) },
                 options: [
                   { label: 'نشط', value: 'active' },
                   { label: 'غير نشط', value: 'inactive' },
@@ -489,8 +447,19 @@ export default function ProductsPage() {
             <div className="flex h-40 items-center justify-center">
               <Loader2 className="h-8 w-8 animate-spin text-[#1B2A8C]" />
             </div>
-          ) : (
-            <DataTable columns={columns} data={filteredProducts} enableSelection />
+          ) : error ? (
+            <div role="alert" className="space-y-2 rounded-xl border bg-white p-4">
+              <p>تعذّر تحميل المنتجات.</p>
+              <Button variant="outline" onClick={fetchProducts}>إعادة المحاولة</Button>
+            </div>
+          ) : meta && (
+            <DataTable
+              columns={columns}
+              data={products}
+              enableSelection
+              serverPagination={{ ...meta, onPageChange: setPage }}
+              serverSorting={{ state: sorting, onChange: changeSorting }}
+            />
           )}
 
           {/* ===== CATEGORY MANAGEMENT SECTION ===== */}

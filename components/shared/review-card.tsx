@@ -1,6 +1,6 @@
 import { Star, MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { formatDate } from '@/lib/utils'
+import { cn, formatDate } from '@/lib/utils'
 import type { Review } from '@/types'
 
 interface ReviewCardProps {
@@ -11,29 +11,30 @@ interface ReviewCardProps {
 }
 
 const reviewStatus = { pending: 'قيد المراجعة', approved: 'معتمد', rejected: 'مرفوض' }
+const reviewStatusStyle = {
+  pending: 'bg-amber-50 text-amber-800',
+  approved: 'bg-goory-blue-soft text-goory-blue',
+  rejected: 'bg-red-50 text-red-700',
+}
 
 export function ReviewCard({ review, onReply, onModerate, busy }: ReviewCardProps) {
   return (
-    <div className="bg-white rounded-xl shadow-sm p-5 flex flex-col gap-3">
+    <article className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-goory-border bg-white p-3.5 sm:px-4">
       {/* Header */}
-      <div className="flex items-center gap-3">
-        <img
-          src={review.productImage}
-          alt={review.productName}
-          className="w-12 h-12 rounded-lg object-cover"
-        />
+      <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-slate-900 truncate">{review.productName}</p>
-          <p className="text-xs text-slate-500">{review.customerName}</p>
+          <p className="truncate text-sm font-medium text-goory-ink">{review.customerName}</p>
+          <p className="truncate text-xs text-goory-muted">{review.productName}</p>
         </div>
-        <span className="text-xs text-slate-500">{reviewStatus[review.status]}</span>
+        <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px]', reviewStatusStyle[review.status])}>{reviewStatus[review.status]}</span>
       </div>
 
       {/* Stars */}
-      <div className="flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5" role="img" aria-label={`التقييم ${review.rating} من 5`}>
         {Array.from({ length: 5 }, (_, i) => (
           <Star
             key={i}
+            aria-hidden="true"
             className={`h-4 w-4 ${
               i < review.rating
                 ? 'fill-amber-400 text-amber-400'
@@ -55,8 +56,8 @@ export function ReviewCard({ review, onReply, onModerate, busy }: ReviewCardProp
       )}
 
       {/* Footer */}
-      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-        <span className="text-xs text-slate-400">{formatDate(review.createdAt)}</span>
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-goory-muted">{formatDate(review.createdAt)}</span>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={onReply} className="h-7 text-xs gap-1">
             <MessageSquare className="h-3 w-3" />
@@ -68,6 +69,6 @@ export function ReviewCard({ review, onReply, onModerate, busy }: ReviewCardProp
             className="text-red-700" onClick={() => onModerate('rejected')}>رفض</Button>}
         </div>
       </div>
-    </div>
+    </article>
   )
 }

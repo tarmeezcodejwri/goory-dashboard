@@ -1,12 +1,14 @@
 'use client'
 
 import { createElement, Fragment, type ReactNode } from 'react'
+import Link from 'next/link'
 import { X } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { StatusBadge } from '@/components/shared/status-badge'
+import { CurrencyAmount } from '@/components/shared/currency-amount'
 import { Separator } from '@/components/ui/separator'
-import { cn, formatCurrency, formatDate } from '@/lib/utils'
+import { cn, formatDate } from '@/lib/utils'
 import type { Product } from '@/types'
 
 interface ProductDetailsModalProps {
@@ -124,7 +126,7 @@ export function ProductDetailsModal({ open, onOpenChange, product }: ProductDeta
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  { label: 'السعر', value: formatCurrency(product.price), bold: true },
+                  { label: 'السعر', value: <CurrencyAmount value={product.price} />, bold: true },
                   { label: 'المخزون', value: product.stock.toString(), bold: true },
                   { label: 'SKU', value: product.sku, mono: true },
                   { label: 'الحالة', isStatus: true },
@@ -206,6 +208,12 @@ export function ProductDetailsModal({ open, onOpenChange, product }: ProductDeta
           >
             إغلاق
           </Button>
+          <Link
+            href={`/products/${product.id}/stock`}
+            className={buttonVariants({ variant: 'outline', size: 'lg' })}
+          >
+            حركة المخزون
+          </Link>
         </div>
       </DialogContent>
     </Dialog>

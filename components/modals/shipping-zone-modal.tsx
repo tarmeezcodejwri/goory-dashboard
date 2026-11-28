@@ -11,6 +11,7 @@ import { Form, FormField, FormItem, FormControl, FormMessage } from '@/component
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
+import RyalIcon from '@/components/shared/RyalIcon'
 import type { ShippingZone } from '@/types'
 
 const shippingZoneSchema = z.object({
@@ -181,8 +182,9 @@ export function ShippingZoneModal({ open, onOpenChange, initialData, onSave }: S
                   name="price"
                   render={({ field }) => (
                     <FormItem>
-                      <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
-                        تكلفة الشحن (ر.س)
+                      <div className="flex items-center gap-1 text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
+                        تكلفة الشحن
+                        <RyalIcon className="h-3 w-[10px]" />
                       </div>
                       <FormControl>
                         <Input
@@ -207,8 +209,9 @@ export function ShippingZoneModal({ open, onOpenChange, initialData, onSave }: S
                   name="freeShippingThreshold"
                   render={({ field }) => (
                     <FormItem>
-                      <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
-                        شحن مجاني فوق (ر.س)
+                      <div className="flex items-center gap-1 text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
+                        شحن مجاني فوق
+                        <RyalIcon className="h-3 w-[10px]" />
                       </div>
                       <FormControl>
                         <Input

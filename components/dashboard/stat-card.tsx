@@ -1,12 +1,13 @@
 import { cn } from '@/lib/utils'
 import { TrendingUp, TrendingDown } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 interface StatCardProps {
   title: string
-  value: string
+  value: ReactNode
   change?: number
   changeLabel?: string
-  icon: React.ElementType
+  icon?: React.ElementType
   iconColor?: string
   iconBg?: string
 }
@@ -21,11 +22,11 @@ export function StatCard({
   iconBg = 'bg-blue-50',
 }: StatCardProps) {
   return (
-    <div className="bg-white rounded-xl shadow-sm p-6">
-      <div className="flex items-start justify-between">
-        <div className="space-y-2">
-          <p className="text-sm text-slate-500">{title}</p>
-          <p className="text-2xl font-bold text-slate-900 tabular-nums">{value}</p>
+    <div className="min-h-[108px] min-w-0 rounded-2xl border border-goory-border border-t-[3px] bg-white px-3 py-3 sm:min-h-[148px] sm:p-5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 space-y-2">
+          <p className="text-xs text-goory-muted">{title}</p>
+          <div className="break-words text-[clamp(1.35rem,3vw,2.25rem)] leading-tight font-bold text-black tabular-nums">{value}</div>
           {change !== undefined && (
             <div className="flex items-center gap-1">
               {change >= 0 ? (
@@ -47,9 +48,11 @@ export function StatCard({
             </div>
           )}
         </div>
-        <div className={cn("flex h-12 w-12 items-center justify-center rounded-full", iconBg)}>
-          <Icon className={cn("h-6 w-6", iconColor)} />
-        </div>
+        {Icon && (
+          <div className={cn("hidden size-10 shrink-0 items-center justify-center rounded-full sm:flex", iconBg)}>
+            <Icon className={cn("size-5", iconColor)} />
+          </div>
+        )}
       </div>
     </div>
   )

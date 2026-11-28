@@ -11,6 +11,7 @@ import {
   type ColumnDef,
   type SortingState,
   type ColumnFiltersState,
+  type OnChangeFn,
   type RowSelectionState,
 } from '@tanstack/react-table'
 import {
@@ -39,6 +40,10 @@ interface DataTableProps<TData, TValue> {
     lastPage: number
     onPageChange: (page: number) => void
   }
+  serverSorting?: {
+    state: SortingState
+    onChange: OnChangeFn<SortingState>
+  }
 }
 
 export function DataTable<TData, TValue>({
@@ -49,6 +54,7 @@ export function DataTable<TData, TValue>({
   enableSelection = false,
   tabLabel,
   serverPagination,
+  serverSorting,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = useState<SortingState>([])
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
@@ -85,12 +91,13 @@ export function DataTable<TData, TValue>({
     getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
-    onSortingChange: setSorting,
+    onSortingChange: serverSorting?.onChange ?? setSorting,
     onColumnFiltersChange: setColumnFilters,
     onRowSelectionChange: setRowSelection,
     manualPagination: !!serverPagination,
-    enableSorting: !serverPagination,
-    state: { sorting, columnFilters, rowSelection },
+    manualSorting: !!serverSorting,
+    enableSorting: !serverPagination || !!serverSorting,
+    state: { sorting: serverSorting?.state ?? sorting, columnFilters, rowSelection },
     initialState: {
       pagination: { pageSize: 10 },
     },
@@ -115,22 +122,22 @@ export function DataTable<TData, TValue>({
   }, [currentPage, totalPages])
 
   return (
-    <div className="overflow-x-auto rounded-[16px] border border-[#E2E4E9] bg-white">
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-goory-border bg-white">
       {/* Tab bar */}
       {tabLabel && (
-        <div className="flex flex-row justify-start items-center px-4 h-[44.5px] border-b border-[#E2E4E9]">
+        <div className="flex min-h-11 items-center border-b border-goory-border px-4">
           <span className="text-[13px] leading-[20px] text-[#000000]">{tabLabel}</span>
         </div>
       )}
       <Table className="min-w-full">
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
-            <TableRow key={headerGroup.id} className="bg-white hover:bg-white border-b-2 border-[#E5E7EB]">
+            <TableRow key={headerGroup.id} className="border-b border-goory-border bg-white hover:bg-white">
               {headerGroup.headers.map((header) => (
                 <TableHead
                   key={header.id}
                   className={cn(
-                    "text-right text-[11px] font-normal text-[#6A7282] leading-4 py-2.5 px-3 sm:px-4",
+                    "h-10 px-3 py-2 text-start text-xs leading-4 font-normal text-goory-muted sm:px-4",
                     header.column.id === 'select' && "w-10 text-center"
                   )}
                   onClick={header.column.getCanSort() ? header.column.getToggleSortingHandler() : undefined}
@@ -161,7 +168,7 @@ export function DataTable<TData, TValue>({
               <TableRow
                 key={row.id}
                 className={cn(
-                  "hover:bg-slate-50/60 border-b border-[#E2E4E9] last:border-b-0",
+                  "border-b border-goory-border hover:bg-goory-canvas/60 last:border-b-0",
                   row.getIsSelected() && "bg-sky-50/40"
                 )}
               >
@@ -169,7 +176,7 @@ export function DataTable<TData, TValue>({
                   <TableCell
                     key={cell.id}
                     className={cn(
-                      "text-[12px] leading-[18px] text-slate-700 py-0 px-3 sm:px-4 h-[44px] sm:h-[47.5px]",
+                      "h-11 px-3 py-1 text-xs leading-[18px] text-goory-ink sm:px-4",
                       cell.column.id === 'select' && "w-10 text-center"
                     )}
                   >
@@ -184,7 +191,7 @@ export function DataTable<TData, TValue>({
 
       {/* Pagination - Built into table card */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-start gap-1.5 px-4 py-3 border-t border-[#E2E4E9]" dir="rtl">
+        <div aria-label="صفحات الجدول" role="navigation" className="flex flex-wrap items-center justify-start gap-1.5 border-t border-goory-border px-3 py-2.5 sm:px-4" dir="rtl">
           {/* Prev arrow */}
           <Button
             variant="outline"

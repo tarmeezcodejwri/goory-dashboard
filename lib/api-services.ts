@@ -60,8 +60,16 @@ export interface OldStoreImportReport {
 // 1. PRODUCT SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const ProductService = {
-  async getAll(): Promise<ApiResponseEnvelope<Product[]>> {
-    const res = await fetchAllPages('/products?per_page=100');
+  async getPage(
+    filters: { page: number; search?: string; status?: string; sort?: string; direction?: 'asc' | 'desc' },
+    signal: AbortSignal,
+  ): Promise<ApiResponseEnvelope<Product[]>> {
+    const params = new URLSearchParams({ page: String(filters.page), per_page: '10' });
+    if (filters.search) params.set('search', filters.search);
+    if (filters.status) params.set('status', filters.status);
+    if (filters.sort) params.set('sort', filters.sort);
+    if (filters.direction) params.set('direction', filters.direction);
+    const res = await apiRequest<unknown[]>(`/products?${params}`, { signal });
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapProduct) : [],
@@ -86,7 +94,7 @@ export const ProductService = {
     return { ...res, data: res.data ? mapProduct(res.data) : undefined };
   },
 
-  async update(id: string, payload: Partial<Product> | FormData): Promise<ApiResponseEnvelope<Product>> {
+  async update(id: string, payload: Partial<Product> & { activeOnApp?: boolean; activeOnWebsite?: boolean } | FormData): Promise<ApiResponseEnvelope<Product>> {
     const res = await apiRequest<unknown>(`/products/${id}`, {
       method: payload instanceof FormData ? 'POST' : 'PUT',
       body: payload instanceof FormData ? payload : JSON.stringify(payload),
@@ -245,13 +253,73 @@ export const OrderService = {
    */
   async updatePaymentStatus(
     id: string,
-    paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded'
+    paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded',
+    reason: string
   ): Promise<ApiResponseEnvelope<Order>> {
     const res = await apiRequest<unknown>(`/orders/${id}/payment-status`, {
       method: 'PATCH',
-      body: JSON.stringify({ paymentStatus }),
+      body: JSON.stringify({ paymentStatus, reason }),
     });
     return { ...res, data: res.data ? mapOrder(res.data) : undefined };
+  },
+
+  /**
+   * Bank-transfer review outcome (finance). The reason is shown to the customer.
+   * POST /orders/{id}/bank-transfer-review
+   */
+  async reviewBankTransfer(
+    id: string,
+    decision: 'approve' | 'reject',
+    reason: string
+  ): Promise<ApiResponseEnvelope<Order>> {
+    const res = await apiRequest<unknown>(`/orders/${id}/bank-transfer-review`, {
+      method: 'POST',
+      body: JSON.stringify({ decision, reason }),
+    });
+    return { ...res, data: res.data ? mapOrder(res.data) : undefined };
+  },
+
+  /** Customer-visible tracking. PUT /orders/{id}/shipment */
+  async updateShipment(
+    id: string,
+    payload: { carrier: string | null; trackingNumber: string | null; trackingUrl: string | null }
+  ): Promise<ApiResponseEnvelope<unknown>> {
+    return apiRequest<unknown>(`/orders/${id}/shipment`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * A bank-transfer receipt, fetched with the admin token (the file is never public).
+   * GET /orders/{id}/payment-proofs/{proofId}/file — finance only.
+   */
+  async getPaymentProofFile(id: string, proofId: string): Promise<Blob> {
+    const base = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/v1/admin`;
+    const token = typeof window === 'undefined' ? null : localStorage.getItem('admin_token');
+    const response = await fetch(`${base}/orders/${id}/payment-proofs/${proofId}/file`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+      throw new Error(response.status === 403 ? 'لا تملك صلاحية عرض الإيصال' : `تعذّر تحميل الإيصال (${response.status})`);
+    }
+    return response.blob();
+  },
+
+  /** Cancel the OTO shipment. DELETE /orders/{id}/shipment */
+  async cancelShipment(id: string): Promise<ApiResponseEnvelope<unknown>> {
+    return apiRequest<unknown>(`/orders/${id}/shipment`, { method: 'DELETE' });
+  },
+
+  /**
+   * Refund through the payment provider (finance). Omit amount for the full
+   * remaining balance. POST /orders/{id}/refund
+   */
+  async refund(id: string, amount?: number): Promise<ApiResponseEnvelope<{ refundedAmount: number; totalRefunded: number }>> {
+    return apiRequest<{ refundedAmount: number; totalRefunded: number }>(`/orders/${id}/refund`, {
+      method: 'POST',
+      body: JSON.stringify(amount ? { amount } : {}),
+    });
   },
 };
 

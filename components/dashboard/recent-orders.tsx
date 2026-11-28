@@ -1,64 +1,51 @@
-import { StatusBadge } from '@/components/shared/status-badge'
-import { formatCurrency } from '@/lib/utils'
-import { formatDateShort } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
+import { StatusBadge } from '@/components/shared/status-badge'
+import { CurrencyAmount } from '@/components/shared/currency-amount'
 import type { Order } from '@/types'
 
 interface RecentOrdersProps {
   orders: Order[]
   onView?: (order: Order) => void
+  showAll?: boolean
 }
 
-export function RecentOrders({ orders, onView }: RecentOrdersProps) {
+export function RecentOrders({ orders, onView, showAll }: RecentOrdersProps) {
   return (
-    <div className="bg-white rounded-xl shadow-sm p-6">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-slate-900">آخر الطلبات</h3>
-        <Link href="/orders" className="text-sm text-primary-800 hover:underline">
-          عرض الكل
-        </Link>
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-goory-border bg-white">
+      <div className="flex min-h-11 items-center justify-between gap-2 border-b border-goory-border px-4">
+        <h2 className="text-sm font-medium text-black">أحدث الطلبات</h2>
+        {showAll && (
+          <Link href="/orders" className="inline-flex items-center gap-1 text-xs text-goory-blue hover:underline">
+            عرض الكل <ArrowLeft aria-hidden="true" className="size-3" />
+          </Link>
+        )}
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-slate-100">
-              <th className="pb-3 text-right text-xs font-semibold text-slate-500">رقم الطلب</th>
-              <th className="pb-3 text-right text-xs font-semibold text-slate-500">العميل</th>
-              <th className="pb-3 text-right text-xs font-semibold text-slate-500">التاريخ</th>
-              <th className="pb-3 text-right text-xs font-semibold text-slate-500">المبلغ</th>
-              <th className="pb-3 text-right text-xs font-semibold text-slate-500">الحالة</th>
-              {onView ? (
-                <th className="pb-3 text-right text-xs font-semibold text-slate-500">الإجراءات</th>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody>
-            {orders.slice(0, 7).map((order) => (
-              <tr key={order.id} className="border-b border-slate-50 last:border-0">
-                <td className="py-3 text-sm font-mono ltr">{order.orderNumber}</td>
-                <td className="py-3 text-sm text-slate-700">{order.customerName}</td>
-                <td className="py-3 text-sm text-slate-500">{formatDateShort(order.date)}</td>
-                <td className="py-3 text-sm font-medium tabular-nums">{formatCurrency(order.total)}</td>
-                <td className="py-3">
-                  <StatusBadge status={order.status} type="order" />
-                </td>
+      <table className="w-full table-fixed text-xs">
+        <thead className="border-b border-goory-border text-goory-muted">
+          <tr>
+            <th scope="col" className="w-2/5 px-3 py-2.5 text-start font-normal">العميل</th>
+            <th scope="col" className="px-2 py-2.5 text-start font-normal">المبلغ</th>
+            <th scope="col" className="px-2 py-2.5 text-start font-normal">الحالة</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-goory-border">
+          {orders.slice(0, 5).map((order) => (
+            <tr key={order.id} className="hover:bg-goory-canvas/50">
+              <td className="px-3 py-2.5">
                 {onView ? (
-                  <td className="py-3">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onView(order)}
-                    >
-                      عرض
-                    </Button>
-                  </td>
-                ) : null}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+                  <button type="button" className="block max-w-full cursor-pointer truncate text-start hover:text-goory-blue hover:underline" title={order.customerName} onClick={() => onView(order)} aria-label={`عرض الطلب ${order.orderNumber}، ${order.customerName}`}>
+                    {order.customerName || order.orderNumber}
+                  </button>
+                ) : <span className="block truncate" title={order.customerName}>{order.customerName || '—'}</span>}
+              </td>
+              <td className="px-2 py-2.5"><CurrencyAmount value={order.total} /></td>
+              <td className="px-2 py-2.5"><StatusBadge status={order.status} type="order" /></td>
+            </tr>
+          ))}
+          {orders.length === 0 && <tr><td colSpan={3} className="px-4 py-5 text-goory-muted">لا توجد طلبات حديثة.</td></tr>}
+        </tbody>
+      </table>
+    </section>
   )
 }

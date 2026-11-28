@@ -43,10 +43,12 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  closeDisabled = false,
   style,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  closeDisabled?: boolean
 }) {
   return (
     <DialogPortal>
@@ -61,7 +63,7 @@ function DialogContent({
           // Animation
           "duration-200 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           // Sizing
-          "max-h-[92dvh] w-[95vw]",
+          "h-fit max-h-[92dvh] w-[95vw]",
           className
         )}
         style={style}
@@ -71,16 +73,17 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
+            aria-label="إغلاق النافذة"
+            disabled={closeDisabled}
             render={
               <Button
                 variant="ghost"
-                className="absolute top-2 right-2"
-                size="icon-sm"
+                className="absolute end-2 top-2 size-11 text-goory-muted sm:end-3"
+                size="icon"
               />
             }
           >
-            <XIcon />
-            <span className="sr-only">Close</span>
+            <XIcon aria-hidden="true" />
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>
@@ -92,7 +95,20 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
+      className={cn(
+        "flex min-w-0 shrink-0 flex-col gap-1.5 border-b border-goory-border px-4 py-4 pe-14 sm:px-6 sm:pe-16",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dialog-body"
+      className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5", className)}
       {...props}
     />
   )
@@ -110,7 +126,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "grid shrink-0 grid-cols-2 items-center gap-2.5 border-t border-goory-border bg-goory-canvas px-4 py-3 sm:flex sm:justify-end sm:px-6",
         className
       )}
       {...props}
@@ -118,7 +134,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close render={<Button variant="outline" />}>
-          Close
+          إغلاق
         </DialogPrimitive.Close>
       )}
     </div>
@@ -156,6 +172,7 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,

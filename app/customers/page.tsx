@@ -9,7 +9,8 @@ import { FilterBar } from '@/components/shared/filter-bar'
 import { Button } from '@/components/ui/button'
 import { CustomerModal } from '@/components/modals/customer-modal'
 import { CustomerDetailsModal } from '@/components/modals/customer-details-modal'
-import { formatCurrency, formatDateMonthYear, getInitials, formatNumber } from '@/lib/utils'
+import { CurrencyAmount } from '@/components/shared/currency-amount'
+import { formatDateMonthYear, getInitials, formatNumber } from '@/lib/utils'
 import { ClientService } from '@/lib/api-services'
 import { usePaginatedList } from '@/hooks/use-paginated-list'
 import type { Customer } from '@/types'
@@ -58,7 +59,7 @@ export default function CustomersPage() {
       header: 'إجمالي الإنفاق',
       cell: ({ row: { original: { totalSpent } } }) => (
         <span className="text-[12px] leading-[18px] text-[#000000] tabular-nums">
-          {totalSpent == null ? 'غير متاح' : formatCurrency(totalSpent)}
+          {totalSpent == null ? 'غير متاح' : <CurrencyAmount value={totalSpent} />}
         </span>
       ),
     },

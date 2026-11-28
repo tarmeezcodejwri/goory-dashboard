@@ -4,7 +4,7 @@ import React from "react"
 
 import { cn } from "@/lib/utils"
 
-type SwitchProps = Pick<React.ComponentProps<"button">, "id" | "aria-label" | "aria-labelledby"> & {
+type SwitchProps = Pick<React.ComponentProps<"button">, "id" | "aria-label" | "aria-labelledby" | "aria-describedby"> & {
   checked: boolean
   onChange?: (v: boolean) => void
   onCheckedChange?: (v: boolean) => void

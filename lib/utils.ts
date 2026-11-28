@@ -11,14 +11,14 @@ function toArabicDigits(str: string): string {
   return str.replace(/[0-9]/g, d => arabicDigits[parseInt(d, 10)])
 }
 
-export function formatCurrency(value?: number | null): string {
+export function formatCurrencyNumber(value?: number | null): string {
   const num = typeof value === 'number' ? value : Number(value)
   const safeNum = isNaN(num) ? 0 : num
   const formatted = safeNum.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
-  return toArabicDigits(formatted) + ' ر.س'
+  return toArabicDigits(formatted)
 }
 
 export function formatDate(date?: Date | string | null): string {

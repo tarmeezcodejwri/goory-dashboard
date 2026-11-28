@@ -39,7 +39,7 @@ export default function ReviewsPage() {
   return (
     <DashboardShell>
       <div className="space-y-5">
-        <PageHeader title="التقييمات" description="إدارة تقييمات العملاء على المنتجات" />
+        <PageHeader title="التقييمات" breadcrumb="الرئيسية / التقييمات" />
         <Select value={filter} onValueChange={(value) => {
           if (!value) return
           setFilter(value)
@@ -65,7 +65,7 @@ export default function ReviewsPage() {
         ) : (
           <>
             {!data.length && <p className="rounded-xl border bg-white p-4 text-sm">لا توجد تقييمات</p>}
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-3 md:grid-cols-2">
               {data.map((review) => <ReviewCard key={review.id} review={review} busy={!!saving}
                 onReply={() => setSelectedReview(review)} onModerate={(status) => moderate(review.id, status)} />)}
             </div>

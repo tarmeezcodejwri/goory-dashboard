@@ -18,6 +18,7 @@ import {
   X,
   Loader2,
   AlertTriangle,
+  Info,
   Store,
   Landmark,
 } from 'lucide-react'
@@ -743,17 +744,14 @@ export default function SystemSettingsPage() {
           <p className="mt-3 text-sm text-slate-500">يمكن للدعم عرض المنتجات. تعديل المنتجات متاح للمدير والمحرر.</p>
         </div>
 
-        {/* ── Backend note ───────────────────────────────────────────────────── */}
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 flex gap-3">
-          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-500 mt-0.5" />
+        <div className="flex gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-4 sm:px-5">
+          <Info className="mt-0.5 size-5 shrink-0 text-blue-600" aria-hidden="true" />
           <div className="space-y-1">
-            <p className="text-sm font-semibold text-amber-800">
-              طرق الدفع ومناطق الشحن — غير متوفرة
+            <p className="text-sm font-semibold text-blue-950">
+              إدارة طرق الدفع ومناطق الشحن
             </p>
-            <p className="text-xs text-amber-700 leading-relaxed">
-              لا تتوفر نقاط نهاية API لإدارة طرق الدفع أو مناطق الشحن حالياً في الخادم. طرق الدفع
-              مُعرَّفة مسبقاً (seeded) في قاعدة البيانات ولا تقبل تعديلاً من الواجهة. يُرجى
-              التواصل مع الفريق التقني لإضافة هذه الميزة.
+            <p className="text-xs leading-relaxed text-blue-900">
+              يعرض المتجر طرق الدفع المفعّلة في الخادم عند إتمام الطلب. تعديل طرق الدفع ومناطق الشحن من هذه اللوحة غير متاح حاليًا، ويمكن إدارة بيانات التحويل البنكي وتكامل الشحن OTO من الأقسام أعلاه.
             </p>
           </div>
         </div>

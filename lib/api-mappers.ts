@@ -187,12 +187,18 @@ export function mapOrder(raw: any): Order {
     itemPreviews: Array.isArray(raw.itemPreviews) ? raw.itemPreviews.map(mapOrderItem) : undefined,
     subtotal: num(raw.subtotal),
     tax: num(raw.taxAmount ?? raw.tax),
-    shippingCost: num(raw.shippingCost ?? 0),
+    shippingCost: num(raw.shippingAmount ?? raw.shippingCost ?? 0),
     discount: num(raw.discountAmount ?? raw.discount ?? 0),
     total: num(raw.totalAmount ?? raw.total),
+    walletAmount: num(raw.walletAmount ?? 0),
+    amountDue: raw.amountDue == null ? undefined : num(raw.amountDue),
     status: mappedStatus,
     paymentStatus: (raw.paymentStatus ?? 'pending') as Order['paymentStatus'],
     paymentMethod: str(raw.paymentMethodName ?? raw.paymentMethod ?? ''),
+    fulfillmentMethod: (['shipping', 'pickup', 'digital'] as const).find((m) => m === raw.fulfillmentMethod) ?? 'shipping',
+    pickupBranch: raw.pickupBranch
+      ? [raw.pickupBranch.nameAr, raw.pickupBranch.addressAr].filter(Boolean).map(String).join(' — ')
+      : undefined,
     shippingAddress: formatShippingAddress(raw.shippingAddress),
     notes: raw.notes ? str(raw.notes) : undefined,
     trackingNumber: str(raw.shipment?.trackingNumber ?? raw.trackingNumber) || undefined,
@@ -200,6 +206,45 @@ export function mapOrder(raw: any): Order {
     date: new Date(raw.createdAt ?? Date.now()),
     createdAt: new Date(raw.createdAt ?? Date.now()),
     updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),
+    paymentMethodCode: raw.paymentMethodCode ? str(raw.paymentMethodCode) : undefined,
+    paymentGateway: raw.paymentGateway ? str(raw.paymentGateway) : null,
+    gatewayRefundAmount: raw.gatewayRefundAmount == null ? undefined : num(raw.gatewayRefundAmount),
+    paymentException: raw.paymentException ? str(raw.paymentException) : null,
+    shipment: raw.shipment
+      ? {
+          otoShipmentId: raw.shipment.otoShipmentId ? str(raw.shipment.otoShipmentId) : undefined,
+          trackingNumber: raw.shipment.trackingNumber ? str(raw.shipment.trackingNumber) : undefined,
+          carrier: raw.shipment.carrier ? str(raw.shipment.carrier) : undefined,
+          trackingUrl: raw.shipment.trackingUrl ? str(raw.shipment.trackingUrl) : undefined,
+          labelUrl: raw.shipment.labelUrl ? str(raw.shipment.labelUrl) : undefined,
+          otoStatus: raw.shipment.otoStatus ? str(raw.shipment.otoStatus) : undefined,
+        }
+      : null,
+    paymentProofs: Array.isArray(raw.paymentProofs)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ? raw.paymentProofs.map((proof: any) => ({
+          id: str(proof.id),
+          originalName: str(proof.originalName),
+          mimeType: str(proof.mimeType),
+          size: num(proof.size),
+          status: str(proof.status),
+          createdAt: new Date(proof.createdAt ?? Date.now()),
+        }))
+      : undefined,
+    events: Array.isArray(raw.events)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ? raw.events.map((event: any) => ({
+          id: str(event.id),
+          type: str(event.type),
+          actorType: str(event.actorType),
+          adminName: event.adminName ? str(event.adminName) : undefined,
+          amount: event.amount == null ? undefined : num(event.amount),
+          fromStatus: event.fromStatus ? str(event.fromStatus) : undefined,
+          toStatus: event.toStatus ? str(event.toStatus) : undefined,
+          reason: event.reason ? str(event.reason) : undefined,
+          createdAt: new Date(event.createdAt ?? Date.now()),
+        }))
+      : undefined,
   };
 }
 
@@ -407,6 +452,18 @@ export function mapNotification(raw: any): Notification {
 //        sales_breakdown:{by_product[], by_category[]},
 //        conversion_rate, recent_orders[] }
 // ─────────────────────────────────────────────────────────────────────────────
+export interface RevenueHistory {
+  asOf: string;
+  hours: Record<number, number>;
+  days: Record<string, number>;
+}
+
+export interface LowStockItem {
+  id: string;
+  name: string;
+  remaining: number;
+}
+
 export interface DashboardStats {
   totalOrders: number;
   pendingOrders: number;
@@ -415,6 +472,8 @@ export interface DashboardStats {
   totalInventory: number;
   conversionRate: number;
   recentOrders: Order[];
+  revenueHistory?: RevenueHistory;
+  lowStock?: LowStockItem[];
   salesByProduct: Array<{
     productId: string;
     productName: string;
@@ -488,6 +547,12 @@ export function mapDashboardStats(raw: any): DashboardStats {
     totalInventory: num(inventory.totalQuantity ?? 0),
     conversionRate: num(raw.conversionRate ?? 0),
     recentOrders,
+    revenueHistory: raw.revenueHistory?.asOf ? raw.revenueHistory : undefined,
+    lowStock: Array.isArray(raw.lowStock) ? arr<LowStockItem>(raw.lowStock).map((item) => ({
+      id: str(item.id),
+      name: str(item.name),
+      remaining: num(item.remaining),
+    })) : undefined,
     salesByProduct,
     salesByCategory,
   };

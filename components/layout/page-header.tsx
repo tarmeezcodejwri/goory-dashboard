@@ -7,17 +7,15 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, description, action, breadcrumb }: PageHeaderProps) {
   return (
-    <div className="flex flex-row flex-wrap justify-between items-start gap-3 sm:flex-nowrap sm:items-center">
-      <div className="flex flex-col items-start gap-0.5">
-        {breadcrumb ? (
-          <p className="text-[12px] leading-[18px] text-[#6A7282]">{breadcrumb}</p>
-        ) : null}
-        <h1 className="text-[22px] sm:text-[28px] leading-[42px] font-normal text-[#000000]">{title}</h1>
+    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 sm:flex-nowrap sm:items-center">
+      <div className="min-w-0 space-y-1">
+        <h1 className="text-[24px] leading-[1.4] font-medium text-black sm:text-[28px] sm:font-normal">{title}</h1>
+        {breadcrumb && <p className="text-xs leading-[18px] text-goory-muted">{breadcrumb}</p>}
         {description && (
-          <p className="text-[12px] leading-[18px] text-[#6A7282]">{description}</p>
+          <p className="text-xs leading-[18px] text-goory-muted">{description}</p>
         )}
       </div>
-      {action && <div className="flex items-center gap-2 shrink-0">{action}</div>}
+      {action && <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">{action}</div>}
     </div>
   )
 }

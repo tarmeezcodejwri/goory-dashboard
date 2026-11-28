@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { SIDEBAR_SECTIONS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
-import { X, ChevronLeft, LogOut } from 'lucide-react'
+import { X, LogOut } from 'lucide-react'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
@@ -14,12 +14,12 @@ import { canAccessPage } from '@/lib/admin-access'
 
 interface SidebarProps {
   collapsed: boolean
-  onToggleCollapse: () => void
   mobileOpen: boolean
   onMobileClose: () => void
+  pendingOrders?: number
 }
 
-export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose }: SidebarProps) {
+export function Sidebar({ collapsed, mobileOpen, onMobileClose, pendingOrders }: SidebarProps) {
   const pathname = usePathname()
   const router = useRouter()
   const logout = useAuthStore((state) => state.logout)
@@ -35,41 +35,26 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
 
   const navContent = (isMobile = false) => (
     <div className="flex h-full flex-col">
-      {/* Logo */}
-      <div className="flex items-center justify-between px-4 border-b border-slate-200 shrink-0" style={{ height: '56px' }}>
-        {!isMobile && collapsed ? (
-          <div className="flex items-center justify-center w-full">
-            <img src="/logo.png" alt="الجورى" className="h-7 w-7 object-contain" />
+      {isMobile && (
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-goory-border px-4">
+          <div className="flex items-center gap-2 text-sm text-goory-blue">
+            <img src="/logo.png" alt="" className="size-8 object-contain" />
+            الجوري للاتصالات
           </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <img src="/logo.png" alt="الجورى للاتصالات" className="h-8 w-8 object-contain" />
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold text-primary leading-tight">الجورى للاتصالات</span>
-              <span className="text-[10px] text-slate-400">لوحة التحكم</span>
-            </div>
-          </div>
-        )}
-        {isMobile && (
-          <Button variant="ghost" size="icon" onClick={onMobileClose}>
+          <Button variant="ghost" size="icon" aria-label="إغلاق القائمة" onClick={onMobileClose}>
             <X className="h-5 w-5" />
           </Button>
-        )}
-        {!isMobile && (
-          <Button variant="ghost" size="icon" onClick={onToggleCollapse} className="h-8 w-8 shrink-0">
-            <ChevronLeft className={cn("h-4 w-4 transition-transform", collapsed && "rotate-180")} />
-          </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Navigation */}
-      <ScrollArea className="flex-1 min-h-0 py-2">
-        <nav className="flex flex-col px-3">
+      <ScrollArea className="min-h-0 flex-1 pt-3 pb-4 lg:pt-6">
+        <nav aria-label="القائمة الجانبية" className="flex flex-col px-2">
           {sections.map((section, sIdx) => (
-            <div key={sIdx} className={sIdx > 0 ? 'mt-4' : ''}>
+            <div key={sIdx} className={cn(sIdx > 0 && section.title && "mt-5")}>
               {/* Section header */}
               {section.title && (isMobile || !collapsed) && (
-                <p className="px-3 mb-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                <p className="mb-1 px-2 text-[11px] text-goory-muted">
                   {section.title}
                 </p>
               )}
@@ -77,35 +62,36 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
                 <div className="mx-auto mb-2 w-5 border-t border-slate-200" />
               )}
               {/* Section links */}
-              <div className="flex flex-col gap-0.5">
+              <div className="flex flex-col">
                 {section.links.map((link) => {
                   const isActive = pathname === link.href || pathname.startsWith(link.href + '/')
                   const Icon = link.icon
+                  const badge = link.href === '/orders' && pendingOrders ? pendingOrders : null
 
                   const linkContent = (
                     <Link
                       key={link.href}
                       href={link.href}
                       onClick={isMobile ? onMobileClose : undefined}
+                      aria-current={isActive ? 'page' : undefined}
+                      aria-label={collapsed && !isMobile ? link.label : undefined}
                       className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150 relative",
+                        "relative flex min-h-10 items-center gap-2.5 rounded-lg px-2 text-[13px] transition-colors",
                         isActive
-                          ? "bg-[#EEF0F8] text-[#1B2A8C] shadow-sm"
-                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900",
+                          ? "bg-white font-medium text-goory-blue shadow-sm ring-1 ring-goory-border/60"
+                          : "text-goory-muted hover:bg-goory-canvas hover:text-goory-blue",
                         collapsed && !isMobile && "justify-center px-2"
                       )}
                     >
-                      <Icon className={cn("h-[18px] w-[18px] shrink-0", isActive && "text-[#1B2A8C]")} />
+                      <Icon aria-hidden="true" className="size-4 shrink-0" />
                       {(isMobile || !collapsed) && <span className="flex-1 truncate">{link.label}</span>}
                       {/* Badge */}
-                      {link.badge && (isMobile || !collapsed) && (
-                        <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-white">
-                          {link.badge}
-                        </span>
-                      )}
-                      {link.badge && !isMobile && collapsed && (
-                        <span className="absolute -top-1 -left-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-bold text-white">
-                          {link.badge}
+                      {badge !== null && (
+                        <span aria-label={`${badge} طلبات معلقة`} className={cn(
+                          "flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#f59e0b] px-1 text-[10px] font-semibold text-[#211401]",
+                          collapsed && !isMobile && "absolute top-0 end-0",
+                        )}>
+                          {badge > 99 ? '99+' : badge}
                         </span>
                       )}
                     </Link>
@@ -132,30 +118,8 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
         </nav>
       </ScrollArea>
 
-      {/* Sidebar Footer with Logout */}
-      <div className={cn(
-        "border-t border-slate-200 shrink-0",
-        collapsed && !isMobile ? "p-2" : "p-3"
-      )}>
-        {collapsed && !isMobile ? (
-          /* Collapsed: just icon */
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  onClick={handleLogout}
-                  className="flex w-full items-center justify-center rounded-lg p-2.5 text-sm text-slate-500 hover:bg-red-50 hover:text-red-600 transition-all duration-150"
-                />
-              }
-            >
-              <LogOut className="h-[18px] w-[18px]" />
-            </TooltipTrigger>
-            <TooltipContent side="left" className="font-medium">
-              تسجيل الخروج
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          /* Expanded: full logout button */
+      {isMobile && (
+        <div className="shrink-0 border-t border-goory-border px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             onClick={handleLogout}
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 transition-all duration-150 group"
@@ -163,8 +127,8 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
             <LogOut className="h-[18px] w-[18px] shrink-0 group-hover:text-red-500 transition-colors" />
             <span className="flex-1 text-right">تسجيل الخروج</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 
@@ -172,9 +136,10 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
     <>
       {/* Desktop Sidebar */}
       <aside
+        id="dashboard-sidebar"
         className={cn(
-          "fixed top-0 right-0 z-30 h-screen bg-white border-l border-slate-200 transition-all duration-300 hidden lg:flex lg:flex-col",
-          collapsed ? "w-[70px]" : "w-[260px]"
+          "fixed top-14 bottom-0 start-0 z-20 hidden flex-col border-e border-goory-border bg-white lg:flex",
+          collapsed ? "w-16" : "w-[220px]"
         )}
       >
         {navContent(false)}
@@ -182,7 +147,7 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
 
       {/* Mobile Sidebar (Sheet) */}
       <Sheet open={mobileOpen} onOpenChange={onMobileClose}>
-        <SheetContent side="right" className="w-[280px] p-0" dir="rtl">
+        <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[min(320px,calc(100vw-32px))]" showCloseButton={false} dir="rtl">
           <SheetTitle className="sr-only">القائمة الجانبية</SheetTitle>
           {navContent(true)}
         </SheetContent>

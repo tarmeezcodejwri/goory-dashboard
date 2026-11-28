@@ -2,11 +2,12 @@
 
 import { useState, useEffect } from 'react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
+import { PageHeader } from '@/components/layout/page-header'
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
 import { PageContentModal } from '@/components/modals/page-content-modal'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
-import { FileText, Loader2 } from 'lucide-react'
+import { FileText, Link2, Loader2, Plus } from 'lucide-react'
 import type { PageContent } from '@/types'
 import { PageService } from '@/lib/api-services'
 import { Button } from '@/components/ui/button'
@@ -100,39 +101,12 @@ export default function StaticPagesSettingsPage() {
 
   return (
     <DashboardShell>
-      <div className="space-y-5">
-        {/* Header Section */}
-        <div className="flex flex-col items-start gap-0.5">
-          <h1 className="text-[22px] sm:text-[28px] leading-[42px] font-bold text-[#000000]">
-            التحكم بالصفحات الثابته
-          </h1>
-          <p className="text-[12px] leading-[18px] text-[#6A7282]">
-            الرئيسية / التحكم بالصفحات الثابته
-          </p>
-        </div>
-
-        {/* Section Header */}
-        <div className="flex items-center gap-2">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="text-[#6A7282]"
-          >
-            <line x1="3" y1="6" x2="21" y2="6" />
-            <line x1="3" y1="12" x2="21" y2="12" />
-            <line x1="3" y1="18" x2="21" y2="18" />
-          </svg>
-          <span className="text-[13px] text-[#6A7282] font-medium">
-            عناصر الصفحات
-          </span>
-        </div>
+      <div className="space-y-4">
+        <PageHeader title="التحكم بالصفحات الثابتة" breadcrumb="الرئيسية / الصفحات الثابتة" />
+        <h2 className="flex items-center gap-2 text-[13px] font-medium text-goory-ink">
+          <Link2 aria-hidden="true" className="size-4" />
+          إدارة الصفحات الثابتة
+        </h2>
 
         {/* Page Cards */}
         {!current ? (
@@ -145,33 +119,33 @@ export default function StaticPagesSettingsPage() {
             <Button variant="outline" onClick={reload}>إعادة المحاولة</Button>
           </div>
         ) : (
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2.5">
             {current.pages?.length === 0 && <p className="rounded-xl border bg-white p-4 text-sm">لا توجد صفحات ثابتة</p>}
             {current.pages?.map((page) => (
               <div
                 key={page.id}
-                className="flex flex-wrap sm:flex-nowrap items-center justify-between w-full min-h-[55px] px-3 sm:px-[13px] py-3 sm:py-[11px] bg-white rounded-[10px] border border-[#E2E4E9] transition-all duration-200 gap-2"
+                className="flex min-h-[55px] flex-wrap items-center justify-between gap-3 rounded-xl border border-goory-border bg-white px-3 py-2.5 sm:flex-nowrap"
               >
                 {/* Right Side (Info Group) */}
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   {/* Page/Document Icon in gray container */}
                   <div className="flex items-center justify-center w-8 h-8 bg-[#F4F5F7] rounded-lg shrink-0">
                     <FileText className="w-[14px] h-[14px] text-black" />
                   </div>
 
                   {/* Text Content */}
-                  <div className="flex flex-col gap-0">
-                    <span className="text-[12px] leading-[18px] text-[#000000] font-medium">
+                  <div className="min-w-0 space-y-0.5 break-words">
+                    <span className="block text-xs leading-[18px] font-medium text-goory-ink">
                       {page.title}
                     </span>
-                    <span className="text-[10px] leading-[15px] text-[#6A7282]">
+                    <span className="block text-[10px] leading-[15px] text-goory-muted">
                       <bdi>{page.slug}</bdi>
                     </span>
                   </div>
                 </div>
 
                 {/* Left Side (Actions Group) */}
-                <div className="flex items-center gap-2.5">
+                <div className="flex shrink-0 items-center gap-2.5">
                   {/* Toggle Switch */}
                   <Switch
                     checked={page.visible}
@@ -204,12 +178,13 @@ export default function StaticPagesSettingsPage() {
 
 
         {/* Add New Page Button (full-width, navy) */}
-        <button
+        <Button
           onClick={openAddModal}
-          className="w-full h-[48px] bg-[#1B2A8C] text-white text-[13px] font-medium rounded-[10px] px-6 flex items-center justify-end gap-2 cursor-pointer hover:bg-[#1B2A8C]/90 transition-colors"
+          className="min-h-11 w-full justify-start rounded-lg bg-goory-blue px-3 text-xs text-white hover:bg-goory-blue/90 sm:min-h-8"
         >
-          <span>+ إضافة صفحة جديده</span>
-        </button>
+          <Plus aria-hidden="true" className="size-4" />
+          إضافة صفحة جديدة
+        </Button>
       </div>
 
       {/* Edit/Add Modal */}

@@ -100,6 +100,11 @@ export function PageContentModal({ open, onOpenChange, initialData, onSave }: Pa
                       <FormControl>
                         <Input {...field} id={`page-${name}`} dir={dir} className="h-10 text-start" />
                       </FormControl>
+                      {name === 'slug' && (
+                        <p className="text-[11px] leading-4 text-muted-foreground">
+                          صفحات المتجر تقرأ الروابط: <bdi dir="ltr">terms</bdi> (الشروط والأحكام)، <bdi dir="ltr">privacy</bdi> (سياسة الخصوصية)، <bdi dir="ltr">returns</bdi> (سياسة الإرجاع).
+                        </p>
+                      )}
                       <FormMessage />
                     </FormItem>
                   )} />

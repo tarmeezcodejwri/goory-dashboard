@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils'
-import { formatCurrency } from '@/lib/utils'
 import { TrendingUp, TrendingDown, DollarSign, ShoppingCart, BarChart3, Package } from 'lucide-react'
+import { CurrencyAmount } from '@/components/shared/currency-amount'
 
 interface ReportCardProps {
   title: string
@@ -43,7 +43,7 @@ export function ReportCard({ title, value, change, type }: ReportCardProps) {
         <div className="space-y-2">
           <p className="text-sm text-slate-500">{title}</p>
           <p className="text-2xl font-bold text-slate-900 tabular-nums ltr">
-            {type === 'orders' ? value.toLocaleString('ar-SA') : formatCurrency(value)}
+            {type === 'orders' ? value.toLocaleString('ar-SA') : <CurrencyAmount value={value} />}
           </p>
           <div className="flex items-center gap-1">
             {isPositive ? (

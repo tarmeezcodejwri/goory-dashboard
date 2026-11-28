@@ -4,13 +4,14 @@ import { useState, useCallback } from 'react'
 import { type ColumnDef } from '@tanstack/react-table'
 import { Loader2 } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
+import { PageHeader } from '@/components/layout/page-header'
 import { DataTable } from '@/components/tables/data-table'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { OrderItemThumbnail } from '@/components/shared/order-item-thumbnail'
 import { FilterBar } from '@/components/shared/filter-bar'
 import { Button } from '@/components/ui/button'
 import { OrderDetailsModal } from '@/components/modals/order-details-modal'
-import { formatCurrency } from '@/lib/utils'
+import { CurrencyAmount } from '@/components/shared/currency-amount'
 import { OrderService } from '@/lib/api-services'
 import { usePaginatedList } from '@/hooks/use-paginated-list'
 import type { Order } from '@/types'
@@ -93,7 +94,7 @@ export default function OrdersPage() {
       header: 'الإجمالي',
       cell: ({ row }) => (
         <span className="font-semibold tabular-nums text-slate-800 text-[13px]">
-          {formatCurrency(row.getValue('total'))}
+          <CurrencyAmount value={row.getValue('total')} />
         </span>
       ),
     },
@@ -134,14 +135,8 @@ export default function OrdersPage() {
 
   return (
     <DashboardShell>
-      <div className="space-y-5">
-        {/* Header: breadcrumb + title + primary action */}
-        <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap sm:items-center">
-          <div className="flex flex-col items-end gap-0.5">
-            <p className="text-xs text-[#6A7282]">الرئيسية / الطلبات</p>
-            <h1 className="text-[22px] sm:text-[28px] font-bold leading-[42px] text-black">إدارة الطلبات</h1>
-          </div>
-        </div>
+      <div className="space-y-4">
+        <PageHeader title="إدارة الطلبات" breadcrumb="الرئيسية / الطلبات" />
 
         {/* Filter Bar */}
         <FilterBar

@@ -4,9 +4,9 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Form, FormField, FormItem, FormControl, FormLabel, FormMessage } from '@/components/ui/form'
+import { Form, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
@@ -68,47 +68,64 @@ export function SidebarCategoryModal({ item, onClose, onSaved }: {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose() }}>
-      <DialogContent dir="rtl" className="max-w-[540px]">
-        <DialogTitle>تعديل عنصر القائمة</DialogTitle>
+      <DialogContent dir="rtl" closeDisabled={saving} className="max-h-[calc(100dvh-24px)] w-[calc(100vw-24px)] max-w-[540px]">
+        <DialogHeader>
+          <DialogTitle className="text-lg leading-snug font-semibold text-goory-blue">تعديل عنصر القائمة</DialogTitle>
+        </DialogHeader>
         <Form {...form}>
-          <form className="space-y-4 overflow-y-auto" onSubmit={form.handleSubmit(save)}>
-            {([
-              { name: 'titleAr', label: 'العنوان بالعربية', dir: 'rtl' },
-              { name: 'titleEn', label: 'العنوان بالإنجليزية', dir: 'ltr' },
-              { name: 'link', label: 'الرابط', dir: 'ltr' },
-            ] as const).map(({ name, label, dir }) => (
-              <FormField key={name} control={form.control} name={name} render={({ field }) => (
-                <FormItem>
-                  <FormLabel htmlFor={`sidebar-item-${name}`}>{label}</FormLabel>
-                  <FormControl><Input {...field} id={`sidebar-item-${name}`} dir={dir} /></FormControl>
-                  <FormMessage />
+          <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(save)}>
+            <DialogBody className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {([
+                  { name: 'titleAr', label: 'العنوان بالعربية', dir: 'rtl' },
+                  { name: 'titleEn', label: 'العنوان بالإنجليزية', dir: 'ltr' },
+                  { name: 'link', label: 'الرابط', dir: 'ltr' },
+                ] as const).map(({ name, label, dir }) => (
+                  <FormField key={name} control={form.control} name={name} render={({ field, fieldState }) => (
+                    <FormItem className={name === 'link' ? 'min-w-0 sm:col-span-2' : 'min-w-0'}>
+                      <FormLabel htmlFor={`sidebar-item-${name}`} className="text-[13px] leading-5">{label}</FormLabel>
+                      <Input
+                        {...field}
+                        id={`sidebar-item-${name}`}
+                        dir={dir}
+                        disabled={saving}
+                        className="h-11 border-goory-border bg-white"
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={fieldState.invalid ? `sidebar-item-${name}-error` : undefined}
+                      />
+                      <FormMessage id={`sidebar-item-${name}-error`} />
+                    </FormItem>
+                  )} />
+                ))}
+              </div>
+              <FormField control={form.control} name="icon" render={({ field, fieldState }) => (
+                <FormItem className="min-w-0">
+                  <FormLabel htmlFor="sidebar-item-icon" className="text-[13px] leading-5">الأيقونة</FormLabel>
+                  <Input {...field} id="sidebar-item-icon" dir="ltr" disabled={saving} className="h-11 border-goory-border bg-white" aria-invalid={fieldState.invalid} aria-describedby={fieldState.invalid ? 'sidebar-item-icon-error' : undefined} />
+                  <div className="flex flex-wrap gap-2">
+                    {Object.entries(ICON_REGISTRY).map(([key, { label, icon: Icon }]) => (
+                      <Button type="button" key={key} variant="outline" disabled={saving} className="min-h-9 border-goory-border bg-white aria-pressed:border-goory-blue aria-pressed:bg-goory-blue-soft aria-pressed:text-goory-blue" aria-pressed={field.value === key} onClick={() => field.onChange(key)}>
+                        <Icon className="size-4" aria-hidden="true" />
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                  <FormMessage id="sidebar-item-icon-error" />
                 </FormItem>
               )} />
-            ))}
-            <FormField control={form.control} name="icon" render={({ field }) => (
-              <FormItem>
-                <FormLabel htmlFor="sidebar-item-icon">الأيقونة</FormLabel>
-                <FormControl><Input {...field} id="sidebar-item-icon" dir="ltr" /></FormControl>
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(ICON_REGISTRY).map(([key, { label, icon: Icon }]) => (
-                    <Button type="button" key={key} variant="outline" size="sm" aria-pressed={field.value === key} onClick={() => field.onChange(key)}>
-                      <Icon className="size-4" />
-                      {label}
-                    </Button>
-                  ))}
-                </div>
-                <FormMessage />
-              </FormItem>
-            )} />
-            <FormField control={form.control} name="isActive" render={({ field }) => (
-              <FormItem className="flex items-center gap-2">
-                <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} aria-labelledby="sidebar-item-visibility-label" /></FormControl>
-                <span id="sidebar-item-visibility-label" className="text-sm font-medium">إظهار في قائمة المتجر</span>
-              </FormItem>
-            )} />
-            <Button type="submit" disabled={saving} className="w-full bg-[#1B2A8C] text-white">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ العنصر'}
-            </Button>
+              <FormField control={form.control} name="isActive" render={({ field }) => (
+                <FormItem className="flex items-center justify-between gap-3 space-y-0 rounded-xl border border-goory-border bg-goory-canvas px-3.5 py-3">
+                  <FormLabel htmlFor="sidebar-item-visibility" className="leading-5">إظهار في قائمة المتجر</FormLabel>
+                  <Switch id="sidebar-item-visibility" className="shrink-0" checked={field.value} disabled={saving} onCheckedChange={field.onChange} />
+                </FormItem>
+              )} />
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" className="h-11 border-goory-border bg-white px-5 text-goory-blue" disabled={saving} onClick={onClose}>إلغاء</Button>
+              <Button type="submit" className="h-11 bg-goory-blue px-5 text-white hover:bg-goory-blue/90" disabled={saving}>
+                {saving ? 'جارٍ الحفظ...' : 'حفظ العنصر'}
+              </Button>
+            </DialogFooter>
           </form>
         </Form>
       </DialogContent>

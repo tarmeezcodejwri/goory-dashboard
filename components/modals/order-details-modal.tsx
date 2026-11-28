@@ -1,26 +1,37 @@
 'use client'
 
-import { X, Loader2 } from 'lucide-react'
+import { CircleX, X, Loader2 } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { OrderItemThumbnail } from '@/components/shared/order-item-thumbnail'
+import { CurrencyAmount } from '@/components/shared/currency-amount'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatDate } from '@/lib/utils'
 import type { Order, OrderStatus } from '@/types'
 import { useState, useEffect } from 'react'
 import { OrderService } from '@/lib/api-services'
 import { useToast } from '@/hooks/use-toast'
 import { ApiError } from '@/lib/api-client'
+import { OrderActionsPanel } from '@/components/modals/order-actions-panel'
+import { OrderReturnsPanel } from '@/components/shared/order-returns-panel'
 
 interface OrderDetailsModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   order: Order | null
   onSave?: () => void
+}
+
+const FULFILLMENT_LABELS: Record<NonNullable<Order['fulfillmentMethod']>, string> = {
+  shipping: 'توصيل إلى العنوان',
+  pickup: 'استلام من الفرع',
+  digital: 'منتج رقمي (بدون شحن)',
 }
 
 const statusLabels: Record<OrderStatus, string> = {
@@ -45,6 +56,8 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
   const { toast } = useToast()
   const [selectedStatus, setStatus] = useState<string>()
   const [cancellationReason, setCancellationReason] = useState('')
+  const [cancellationOpen, setCancellationOpen] = useState(false)
+  const [cancellationError, setCancellationError] = useState<string>()
   const [isSaving, setIsSaving] = useState(false)
   // Full order with every line item
   const [fullOrder, setFullOrder] = useState<Order | null>(null)
@@ -78,34 +91,55 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
     { label: 'الشحن والتوصيل', date: statusLabels[displayOrder.status], done: displayOrder.status === 'delivered' || displayOrder.status === 'shipped' },
   ]
 
+  function closeCancellation() {
+    setCancellationOpen(false)
+    setCancellationReason('')
+    setCancellationError(undefined)
+  }
+
+  async function saveStatus(nextStatus: string) {
+    setIsSaving(true)
+    setCancellationError(undefined)
+    try {
+      const response = await OrderService.updateStatus(
+        order.id,
+        nextStatus,
+        nextStatus === 'cancelled' ? cancellationReason.trim() : undefined,
+      )
+      if (!response.success || !response.data) throw new Error(response.message || 'تعذّر تأكيد تحديث الطلب')
+      toast.success(nextStatus === 'cancelled' ? 'تم إلغاء الطلب' : 'تم تحديث حالة الطلب بنجاح')
+      onSave?.()
+      onOpenChange(false)
+    } catch (error) {
+      const fieldError = error instanceof ApiError ? Object.values(error.errors ?? {})[0]?.[0] : undefined
+      const message = fieldError || (error instanceof Error ? error.message : 'يرجى المحاولة مرة أخرى')
+      if (nextStatus === 'cancelled') setCancellationError(message)
+      else toast.error('فشل تحديث حالة الطلب', message)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(nextOpen) => { if (!isSaving) onOpenChange(nextOpen) }}>
       <DialogContent
         showCloseButton={false}
-        className="p-0 overflow-hidden gap-0 flex flex-col max-h-[90vh]"
-        style={{
-          maxWidth: '800px',
-          width: '95vw',
-          borderRadius: '16px',
-          boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
-        }}
+        className="max-h-[calc(100dvh-24px)] w-[calc(100vw-24px)] max-w-[840px] gap-0 p-0 sm:max-h-[90dvh]"
         dir="rtl"
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
-          style={{ borderColor: '#E2E4E9' }}
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-goory-border px-3 py-3 sm:px-5 sm:py-4"
         >
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => onOpenChange(false)}
-              className="flex items-center justify-center w-7 h-7 rounded-md hover:bg-slate-100 transition-colors"
-            >
-              <X className="h-4 w-4" style={{ color: '#9CA3AF' }} />
-            </button>
-            <Select value={status} disabled={!allowed.length || isSaving} onValueChange={(value) => setStatus(value ?? undefined)}>
+          <DialogTitle className="text-base font-bold text-goory-blue">طلب <bdi>#{displayOrder.orderNumber.replace('#', '')}</bdi></DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <Select items={statusLabels} value={status} disabled={!allowed.length || isSaving} onValueChange={(value) => {
+              if (value === 'cancelled' && allowed.includes('cancelled')) setCancellationOpen(true)
+              else setStatus(value ?? undefined)
+            }}>
               <SelectTrigger
-                className="h-[32px] px-2 sm:px-3 text-[12px] w-auto gap-1"
+                aria-label="حالة الطلب"
+                className="h-9 w-auto gap-1 px-2 text-xs sm:px-3"
                 style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
               >
                 <SelectValue placeholder="اختر الحاله" />
@@ -116,18 +150,16 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[14px] sm:text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
-              طلب #{displayOrder.orderNumber.replace('#', '')}
-            </span>
+            <Button type="button" variant="ghost" size="icon" aria-label="إغلاق الطلب" disabled={isSaving} onClick={() => onOpenChange(false)}>
+              <X className="size-4 text-goory-muted" />
+            </Button>
           </div>
         </div>
 
         {/* Two column body — stacks on mobile */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse overflow-y-auto flex-1" style={{ borderColor: '#E2E4E9' }}>
+        <div className="grid min-h-0 grid-cols-1 overflow-y-auto overscroll-contain sm:grid-cols-2">
           {/* Left: order items + totals */}
-          <div className="px-5 py-5 space-y-4">
+          <div className="min-w-0 space-y-4 px-3 py-4 sm:order-2 sm:px-5">
             <h3 className="text-[14px] font-bold text-right" style={{ color: '#1B2A8C' }}>
               عناصر الطلب
             </h3>
@@ -166,7 +198,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                   displayOrder.items.map((item) => (
                     <tr key={item.id} style={{ borderTop: '1px solid #F3F4F6' }}>
                       <td className="py-2.5 px-3 text-[12px] font-medium text-right" style={{ color: '#111827' }}>
-                        {formatCurrency(item.total)}
+                        <CurrencyAmount value={item.total} />
                       </td>
                       <td className="py-2.5 px-3 text-[12px] text-right" style={{ color: '#374151' }}>
                         {item.quantity}
@@ -193,12 +225,15 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
               style={{ border: '1px solid #E2E4E9', backgroundColor: '#FAFAFA' }}
             >
               {[
-                { label: 'المجموع الفرعي', value: fullOrder ? formatCurrency(fullOrder.subtotal) : '—' },
-                { label: 'الخصم', value: fullOrder ? formatCurrency(fullOrder.discount) : '—' },
-                { label: 'الضريبة', value: fullOrder ? formatCurrency(fullOrder.tax) : '—' },
+                { label: 'المجموع الفرعي', value: fullOrder?.subtotal },
+                { label: 'الخصم', value: fullOrder?.discount },
+                { label: 'الضريبة', value: fullOrder?.tax },
+                { label: 'الشحن', value: fullOrder?.shippingCost },
               ].map((row) => (
                 <div key={row.label} className="flex items-center justify-between">
-                  <span className="text-[12px]" style={{ color: '#374151' }}>{row.value}</span>
+                  <span className="text-[12px]" style={{ color: '#374151' }}>
+                    {row.value == null ? '—' : <CurrencyAmount value={row.value} />}
+                  </span>
                   <span className="text-[12px]" style={{ color: '#6A7282' }}>{row.label}</span>
                 </div>
               ))}
@@ -207,30 +242,30 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                 style={{ borderTop: '1px solid #E2E4E9' }}
               >
                 <span className="text-[14px] font-bold" style={{ color: '#1B2A8C' }}>
-                  {formatCurrency(displayOrder.total)}
+                  <CurrencyAmount value={displayOrder.total} />
                 </span>
                 <span className="text-[13px] font-bold" style={{ color: '#111827' }}>
                   الإجمالي النهائي
                 </span>
               </div>
+              {!!fullOrder?.walletAmount && fullOrder.walletAmount > 0 && (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px]" style={{ color: '#374151' }}>
+                      - <CurrencyAmount value={fullOrder.walletAmount} />
+                    </span>
+                    <span className="text-[12px]" style={{ color: '#6A7282' }}>مدفوع من المحفظة</span>
+                  </div>
+                  {/* What cash on delivery or a bank transfer must still collect */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] font-bold" style={{ color: '#1B2A8C' }}>
+                      <CurrencyAmount value={fullOrder.amountDue ?? displayOrder.total} />
+                    </span>
+                    <span className="text-[12px] font-bold" style={{ color: '#111827' }}>المبلغ المستحق</span>
+                  </div>
+                </>
+              )}
             </div>
-
-            {/* Cancellation reason — shown when status is cancelled */}
-            {status === 'cancelled' && allowed.includes('cancelled') && (
-              <div className="space-y-1">
-                <p className="text-[11px] text-right" style={{ color: '#6A7282' }}>
-                  سبب الإلغاء (مطلوب)
-                </p>
-                <Input
-                  value={cancellationReason}
-                  aria-label="سبب الإلغاء"
-                  onChange={(e) => setCancellationReason(e.target.value)}
-                  placeholder="أدخل سبب إلغاء الطلب..."
-                  className="text-[12px] h-8"
-                  style={{ border: '1px solid #E2E4E9', borderRadius: '6px', direction: 'rtl' }}
-                />
-              </div>
-            )}
 
             {/* Actions row */}
             {allowed.includes('cancelled') && <div className="flex gap-2">
@@ -238,7 +273,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                 variant="outline"
                 className="flex-1 h-[38px] text-[12px]"
                 style={{ borderColor: '#EF4444', color: '#EF4444', borderRadius: '8px' }}
-                onClick={() => setStatus('cancelled')}
+                onClick={() => setCancellationOpen(true)}
                 disabled={isSaving}
               >
                 إلغاء الطلب
@@ -247,7 +282,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
           </div>
 
           {/* Right: Customer + Shipping + Timeline */}
-          <div className="px-5 py-5 space-y-4">
+          <div className="min-w-0 space-y-4 px-3 py-4 sm:order-1 sm:px-5">
             {/* Customer info */}
             <div
               className="rounded-lg p-4 space-y-2"
@@ -269,14 +304,27 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
               <h3 className="text-[13px] font-bold text-right" style={{ color: '#111827' }}>
                 الشحن والتتبع
               </h3>
-              <p className="text-[12px] text-right" style={{ color: '#374151' }}>
-                {displayOrder.shippingAddress || 'لا يوجد عنوان شحن'}
+              <p className="text-[12px] text-right font-medium" style={{ color: '#111827' }}>
+                طريقة الاستلام: {FULFILLMENT_LABELS[displayOrder.fulfillmentMethod ?? 'shipping']}
               </p>
+              {displayOrder.fulfillmentMethod === 'pickup' ? (
+                <p className="text-[12px] text-right" style={{ color: '#374151' }}>
+                  {displayOrder.pickupBranch || 'لم يُحدد الفرع'}
+                </p>
+              ) : displayOrder.fulfillmentMethod === 'digital' ? null : (
+                <p className="text-[12px] text-right" style={{ color: '#374151' }}>
+                  {displayOrder.shippingAddress || 'لا يوجد عنوان شحن'}
+                </p>
+              )}
               <div className="flex items-center gap-2">
                 <span className="text-[12px]" style={{ color: '#6A7282' }}>رقم التتبع</span>
                 <bdi className="text-[12px] text-slate-700">{displayOrder.trackingNumber || 'غير متاح'}</bdi>
               </div>
             </div>
+
+            {fullOrder && <OrderActionsPanel order={fullOrder} onChanged={() => { setFullOrder(null); setLoadAttempt((attempt) => attempt + 1); onSave?.() }} />}
+
+            <OrderReturnsPanel orderId={order.id} />
 
             {/* Order timeline */}
             <div
@@ -306,31 +354,12 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
 
         {/* Footer */}
         <div
-          className="flex flex-col-reverse sm:flex-row items-center gap-2 sm:gap-2.5 px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
-          style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
+          className="flex shrink-0 items-center justify-end gap-2 border-t border-goory-border bg-goory-canvas px-3 py-3 sm:gap-2.5 sm:px-5 sm:py-4"
         >
           <Button
-            onClick={async () => {
-              setIsSaving(true)
-              try {
-                const response = await OrderService.updateStatus(
-                  order.id,
-                  status,
-                  status === 'cancelled' ? cancellationReason.trim() : undefined
-                )
-                if (!response.success || !response.data) throw new Error(response.message || 'تعذّر تأكيد تحديث الطلب')
-                toast.success('تم تحديث حالة الطلب بنجاح')
-                onSave?.()
-                onOpenChange(false)
-              } catch (error) {
-                const fieldError = error instanceof ApiError ? Object.values(error.errors ?? {})[0]?.[0] : undefined
-                toast.error('فشل تحديث حالة الطلب', fieldError || (error instanceof Error ? error.message : 'يرجى المحاولة مرة أخرى'))
-              } finally {
-                setIsSaving(false)
-              }
-            }}
-            disabled={isSaving || !allowed.some((value) => value === status) || (status === 'cancelled' && !cancellationReason.trim())}
-            className="h-[38px] px-4 sm:px-5 text-[13px] font-medium w-full sm:w-auto"
+            onClick={() => void saveStatus(status)}
+            disabled={isSaving || status === 'cancelled' || !allowed.some((value) => value === status)}
+            className="h-10 flex-1 px-4 text-[13px] font-medium sm:flex-none sm:px-5"
             style={{ backgroundColor: '#1B2A8C', borderRadius: '8px', color: '#FFFFFF', border: 'none' }}
           >
             {isSaving ? 'جاري الحفظ...' : 'حفظ'}
@@ -338,12 +367,45 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="h-[38px] px-4 sm:px-5 text-[13px] font-medium w-full sm:w-auto"
+            disabled={isSaving}
+            className="h-10 flex-1 px-4 text-[13px] font-medium sm:flex-none sm:px-5"
             style={{ borderColor: '#E2E4E9', color: '#374151', backgroundColor: '#FFFFFF', borderRadius: '8px' }}
           >
             إغلاق
           </Button>
         </div>
+        <Dialog open={cancellationOpen} onOpenChange={(nextOpen) => {
+          if (!isSaving && !nextOpen) closeCancellation()
+        }}>
+          <DialogContent dir="rtl" showCloseButton={false} className="w-[calc(100vw-24px)] max-w-[460px]">
+            <div className="flex items-center justify-between gap-3 border-b border-goory-border px-4 py-3 sm:px-6">
+              <DialogTitle className="flex items-center gap-2 font-bold text-red-600">
+                <CircleX aria-hidden="true" className="size-5" />
+                تأكيد الإلغاء
+              </DialogTitle>
+              <Button type="button" variant="ghost" size="icon" aria-label="إغلاق تأكيد الإلغاء" disabled={isSaving} onClick={closeCancellation}>
+                <X className="size-4 text-goory-muted" />
+              </Button>
+            </div>
+            <form className="min-h-0 overflow-y-auto" onSubmit={(event) => { event.preventDefault(); void saveStatus('cancelled') }}>
+              <div className="space-y-4 px-4 py-5 sm:px-6">
+                <p className="text-base font-medium">هل أنت متأكد؟</p>
+                <DialogDescription>سيتم إلغاء الطلب <bdi>{displayOrder.orderNumber}</bdi>. لا يمكن التراجع عن هذا الإجراء.</DialogDescription>
+                <div className="space-y-1.5">
+                  <label htmlFor="order-cancellation-reason" className="text-xs text-goory-muted">سبب الإلغاء</label>
+                  <Input id="order-cancellation-reason" required value={cancellationReason} disabled={isSaving} onChange={(event) => setCancellationReason(event.target.value)} className="h-10 rounded-lg" />
+                </div>
+                {cancellationError && <p className="text-xs text-red-700" role="alert">{cancellationError}</p>}
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 border-t border-goory-border bg-goory-canvas px-4 py-3 sm:px-6">
+                <Button type="button" variant="outline" disabled={isSaving} onClick={closeCancellation}>لا، احتفظ بالطلب</Button>
+                <Button type="submit" disabled={isSaving || !cancellationReason.trim()} className="bg-red-600 text-white hover:bg-red-700">
+                  {isSaving ? 'جارٍ الإلغاء...' : 'نعم، إلغاء الطلب'}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   )

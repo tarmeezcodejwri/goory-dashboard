@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { CouponModal } from '@/components/modals/coupon-modal'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
 import { CouponService } from '@/lib/api-services'
+import RyalIcon from '@/components/shared/RyalIcon'
 import { useToast } from '@/hooks/use-toast'
 import { usePaginatedList } from '@/hooks/use-paginated-list'
 import { formatDate } from '@/lib/utils'
@@ -34,7 +35,7 @@ function TypeBadge({ type }: { type: 'percentage' | 'fixed' }) {
       className="inline-flex h-6 items-center justify-center rounded-full px-3 text-xs font-medium"
       style={{ backgroundColor: '#DCFCE7', color: '#10B981' }}
     >
-      ر.س
+      <RyalIcon className="h-3 w-[10px]" />
     </span>
   )
 }
@@ -76,7 +77,12 @@ export default function CouponsPage() {
         const type = row.original.discountType
         return (
           <span className="font-normal text-[12px]" style={{ color: '#000000' }}>
-            {type === 'percentage' ? `${value}%` : `${value} ر.س`}
+            {type === 'percentage' ? `${value}%` : (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap" dir="ltr">
+                {value}
+                <RyalIcon className="h-3 w-[10px] shrink-0" />
+              </span>
+            )}
           </span>
         )
       },

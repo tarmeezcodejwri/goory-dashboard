@@ -19,7 +19,6 @@ import {
 } from '@/components/ui/popover'
 import { NotificationModal } from '@/components/modals/notification-modal'
 import { useToast } from '@/hooks/use-toast'
-import { cn } from '@/lib/utils'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/auth-store'
 import { NotificationService } from '@/lib/api-services'
@@ -123,58 +122,43 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
   }
 
   return (
-    <header
-      className={cn(
-        'fixed top-0 left-0 right-0 z-20 flex items-center justify-between bg-white',
-        collapsed ? 'lg:right-[70px]' : 'lg:right-[260px]'
-      )}
-      style={{
-        height: '56px',
-        borderBottom: '1px solid #E2E4E9',
-        boxShadow: '0px 1px 4px rgba(0, 0, 0, 0.06)',
-      }}
-    >
-      {/* Right side: Hamburger + Search + Branding */}
-      <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0 px-3 md:px-5">
-        {/* Mobile menu button */}
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-goory-border bg-white px-2.5 sm:gap-6 sm:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
         <Button
           variant="ghost"
           size="icon"
-          className="lg:hidden shrink-0 h-9 w-9"
+          aria-label="فتح القائمة الجانبية"
+          className="size-11 shrink-0 lg:hidden"
           onClick={onMenuClick}
         >
           <Menu className="h-5 w-5" />
         </Button>
-
-        {/* Search - hidden on mobile, visible on md+ */}
-        <div className="relative hidden md:block flex-1 max-w-[400px]">
+        <Link href="/" className="flex min-w-0 items-center gap-2 text-goory-blue lg:w-[180px] lg:gap-4">
+          <img src="/logo.png" alt="" className="size-9 shrink-0 object-contain" />
+          <span className="truncate text-sm">الجوري للاتصالات</span>
+        </Link>
+        <div className="relative hidden w-full max-w-[400px] md:block">
           <Input
+            aria-label="البحث في الطلبات والمنتجات والعملاء"
             placeholder="البحث في الطلبات، المنتجات، العملاء..."
-            className="w-full pr-9 bg-[#F4F5F7] border-[#E2E4E9] rounded-lg text-xs"
-            style={{ height: '34px' }}
+            className="h-[34px] w-full rounded-lg border-goory-border bg-goory-canvas pe-3 ps-9 text-xs"
           />
-          <Search className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6A7282] opacity-50" />
-        </div>
-
-        {/* Branding - hidden on mobile, visible on md+ */}
-        <div className="hidden md:flex items-center gap-3 shrink-0 mr-auto">
-          <span
-            className="text-sm whitespace-nowrap"
-            style={{ color: '#1B2A8C', fontFamily: "'IBM Plex Sans Arabic', sans-serif" }}
-          >
-            الجورى للاتصالات
-          </span>
-          <img
-            src="/logo.png"
-            alt="الجورى"
-            style={{ width: '48px', height: '45px' }}
-            className="object-contain"
-          />
+          <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-goory-muted" />
         </div>
       </div>
 
-      {/* Left side: Notifications + User Menu */}
-      <div className="flex items-center gap-2 md:gap-4 shrink-0 px-3 md:px-5">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={collapsed ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'}
+          aria-expanded={!collapsed}
+          aria-controls="dashboard-sidebar"
+          className="hidden text-goory-muted lg:inline-flex"
+          onClick={onToggleCollapse}
+        >
+          <Menu className="size-4" />
+        </Button>
 
         {/* Notifications Popover */}
         {canManageSettings && <>

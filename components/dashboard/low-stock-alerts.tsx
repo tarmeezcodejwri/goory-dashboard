@@ -1,48 +1,35 @@
-import type { Product } from '@/types'
-import { Badge } from '@/components/ui/badge'
+import { TriangleAlert } from 'lucide-react'
+import Link from 'next/link'
+import type { LowStockItem } from '@/lib/api-mappers'
+import { formatNumber } from '@/lib/utils'
 
-interface LowStockAlertsProps {
-  products: Product[]
-}
-
-export function LowStockAlerts({ products }: LowStockAlertsProps) {
-  const lowStockProducts = products
-    .filter((product) => product.stock <= product.lowStockThreshold)
-    .slice(0, 5)
-
+export function LowStockAlerts({ products }: { products?: LowStockItem[] }) {
   return (
-    <div className="bg-white rounded-xl shadow-sm p-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
-        <div>
-          <h3 className="text-lg font-semibold text-slate-900">تنبيهات المخزون المنخفض</h3>
-          <p className="text-sm text-slate-500">المنتجات التي تحتاج إعادة طلب قريباً</p>
-        </div>
-        <Badge variant="secondary" className="bg-slate-100 text-slate-700">
-          {lowStockProducts.length} عنصر
-        </Badge>
-      </div>
-      <div className="space-y-3">
-        {lowStockProducts.length ? (
-          lowStockProducts.map((product) => (
-            <div
-              key={product.id}
-              className="flex items-center justify-between rounded-3xl border border-slate-200 bg-slate-50 px-4 py-3"
-            >
-              <div className="space-y-1">
-                <p className="font-medium text-slate-900">{product.name}</p>
-                <p className="text-sm text-slate-500">{product.categoryName}</p>
-              </div>
-              <span className="rounded-full bg-red-50 px-3 py-1 text-sm font-semibold text-red-600">
-                {product.stock} متبقي
-              </span>
-            </div>
-          ))
-        ) : (
-          <div className="rounded-3xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
-            لا توجد منتجات بمخزون منخفض حالياً.
-          </div>
-        )}
-      </div>
-    </div>
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-goory-border bg-white">
+      <h2 className="flex min-h-11 items-center gap-2.5 border-b border-goory-border px-4 text-sm font-medium text-black">
+        <TriangleAlert aria-hidden="true" className="size-4" />
+        تنبيهات المخزون المنخفض
+      </h2>
+      {products?.length ? (
+        <ul className="divide-y divide-goory-border px-4 py-1.5">
+          {products.map((product) => (
+            <li key={product.id} className="flex min-h-9 items-center justify-between gap-3 py-2 text-xs">
+              <Link
+                href={`/products/${product.id}/stock`}
+                className="min-w-0 break-words text-goory-ink underline-offset-4 hover:underline focus-visible:underline"
+                aria-label={`سجل مخزون ${product.name}`}
+              >
+                {product.name}
+              </Link>
+              <span className="shrink-0 text-red-600"><bdi>{formatNumber(product.remaining)}</bdi> متبقي</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-4 py-5 text-sm text-goory-muted">
+          {products ? 'لا توجد منتجات بمخزون منخفض حاليًا.' : 'بيانات المخزون المنخفض غير متاحة حاليًا.'}
+        </p>
+      )}
+    </section>
   )
 }

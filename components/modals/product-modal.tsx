@@ -13,6 +13,7 @@ import { RichTextEditor } from '@/components/ui/rich-text-editor'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
+import RyalIcon from '@/components/shared/RyalIcon'
 import type { Product } from '@/types'
 import { ProductService, CategoryService, BrandService } from '@/lib/api-services'
 import { ApiError } from '@/lib/api-client'
@@ -859,7 +860,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                               {...field}
                               onChange={(e) => field.onChange(Number(e.target.value))}
                             />
-                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] pointer-events-none" style={{ color: '#9CA3AF' }}>ر.س</span>
+                            <RyalIcon className="absolute left-2.5 top-1/2 h-[11px] w-[9px] -translate-y-1/2 pointer-events-none text-[#9CA3AF]" />
                           </div>
                           <FormMessage />
                         </FormItem>
@@ -879,7 +880,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                               {...field}
                               onChange={(e) => field.onChange(Number(e.target.value))}
                             />
-                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] pointer-events-none" style={{ color: '#9CA3AF' }}>ر.س</span>
+                            <RyalIcon className="absolute left-2.5 top-1/2 h-[11px] w-[9px] -translate-y-1/2 pointer-events-none text-[#9CA3AF]" />
                           </div>
                           <FormMessage />
                         </FormItem>
@@ -899,7 +900,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                               {...field}
                               onChange={(e) => field.onChange(Number(e.target.value))}
                             />
-                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] pointer-events-none" style={{ color: '#9CA3AF' }}>ر.س</span>
+                            <RyalIcon className="absolute left-2.5 top-1/2 h-[11px] w-[9px] -translate-y-1/2 pointer-events-none text-[#9CA3AF]" />
                           </div>
                           <FormMessage />
                         </FormItem>
@@ -1027,7 +1028,10 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                         }}
                       >
                         <span className="text-right">الاسم</span>
-                        <span className="text-center">السعر (ر.س)</span>
+                        <span className="inline-flex items-center justify-center gap-1 text-center">
+                          السعر
+                          <RyalIcon className="h-3 w-[10px]" />
+                        </span>
                         <span className="text-center">الكمية</span>
                         <span className="text-center">حذف</span>
                       </div>

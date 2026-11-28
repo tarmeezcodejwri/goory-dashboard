@@ -12,7 +12,6 @@ const ibmPlex = IBM_Plex_Sans_Arabic({
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
   themeColor: '#ffffff',
 };
 

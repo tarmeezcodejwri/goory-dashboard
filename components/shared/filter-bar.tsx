@@ -40,16 +40,18 @@ export function FilterBar({
   onReset,
 }: FilterBarProps) {
   return (
-    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       {/* Dropdown Filters */}
       {filters.map((filter) => (
         <Select
           key={filter.key}
+          items={filter.options}
           value={filter.value}
           onValueChange={(val) => filter.onChange(val ?? '')}
         >
           <SelectTrigger
-            className="!h-[30px] shrink-0 w-auto min-w-[83px] rounded-lg border border-[#E2E4E9] bg-white px-3 text-xs text-[#757575] shadow-none hover:bg-slate-50 focus:ring-0 [&_svg]:!size-2.5"
+            aria-label={filter.label}
+            className="h-10 w-auto min-w-[83px] max-w-full rounded-lg border-goory-border bg-white px-3 text-xs text-goory-muted shadow-none hover:bg-goory-canvas sm:h-8 [&_svg]:size-3"
           >
             <SelectValue placeholder={filter.label} />
           </SelectTrigger>
@@ -65,13 +67,14 @@ export function FilterBar({
       ))}
 
       {/* Search Input */}
-      <div className="relative shrink-0">
-        <Search className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#757575]" />
+      <div className="relative -order-1 w-full sm:order-0 sm:w-[220px]">
+        <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-goory-muted" />
         <Input
+          aria-label={searchPlaceholder}
           placeholder={searchPlaceholder}
           value={searchValue}
           onChange={(e) => onSearchChange(e.target.value)}
-          className="h-[30px] w-full sm:w-[180px] md:w-[220px] rounded-lg border border-[#E2E4E9] bg-white pr-9 text-xs text-[#757575] shadow-none placeholder:text-[#757575] focus-visible:ring-0"
+          className="h-10 w-full rounded-lg border-goory-border bg-white ps-9 text-xs text-goory-ink shadow-none placeholder:text-goory-muted sm:h-8"
         />
       </div>
 
@@ -87,7 +90,7 @@ export function FilterBar({
           variant="outline"
           size="sm"
           onClick={onReset}
-          className="h-[30px] rounded-lg border border-[#E2E4E9] bg-white px-3 text-xs text-[#757575] hover:bg-slate-50"
+          className="h-10 rounded-lg border-goory-border bg-white px-3 text-xs text-goory-muted hover:bg-goory-canvas sm:h-8"
         >
           إعادة تعيين
         </Button>

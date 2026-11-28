@@ -20,7 +20,7 @@ export function MobileNav() {
   const admin = useAuthStore((state) => state.admin)
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
+    <nav aria-label="التنقل السريع" className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around gap-0.5 border-t border-goory-border bg-white px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden">
       {MOBILE_NAV_ITEMS.filter(({ href }) => canAccessPage(admin, href)).map((item) => {
         const isActive = pathname === item.href
         const Icon = item.icon
@@ -28,11 +28,12 @@ export function MobileNav() {
           <Link
             key={item.href}
             href={item.href}
+            aria-current={isActive ? 'page' : undefined}
             className={cn(
-              "flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-xs transition-colors",
+              "flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] transition-colors",
               isActive
-                ? "text-primary-800 font-semibold"
-                : "text-slate-500"
+                ? "bg-goory-blue-soft font-semibold text-goory-blue"
+                : "text-goory-muted"
             )}
           >
             <Icon className="h-5 w-5" />

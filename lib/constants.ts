@@ -3,7 +3,7 @@ import {
   Ticket, Star, DollarSign, BarChart3,
   AlignJustify, BookOpen, Settings, Bell,
   Image, FileText, FolderHeart, Megaphone,
-  Monitor, Shield,
+  Monitor, Shield, MapPin, Undo2,
 } from 'lucide-react'
 
 export interface SidebarLink {
@@ -28,6 +28,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
   {
     links: [
       { href: '/orders', label: 'الطلبات', icon: ShoppingCart },
+      { href: '/returns', label: 'طلبات الإرجاع', icon: Undo2 },
       { href: '/products', label: 'المنتجات', icon: Package },
       { href: '/customers', label: 'العملاء', icon: Users },
       
@@ -38,8 +39,10 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     links: [
       { href: '/settings/sidebar', label: 'القائمة الجانبية', icon: AlignJustify },
       { href: '/settings/pages', label: 'الصفحات الثابتة', icon: FileText },
-      { href: '/settings/terms', label: 'المصطلحات الثابتة', icon: BookOpen },
+      // { href: '/settings/terms', label: 'المصطلحات الثابتة', icon: BookOpen },
       { href: '/settings/banners', label: 'التحكم بالبنرات', icon: Image },
+      { href: '/settings/popups', label: 'النوافذ المنبثقة', icon: Megaphone },
+      { href: '/settings/branches', label: 'الفروع', icon: MapPin },
     ],
   },
   {

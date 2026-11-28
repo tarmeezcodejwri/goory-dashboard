@@ -21,6 +21,7 @@ export interface AdminUser {
 const PAGE_PERMISSIONS: Record<string, AdminPermission> = {
   '/': 'dashboard',
   '/orders': 'orders',
+  '/returns': 'orders',
   '/products': 'catalog',
   '/customers': 'clients',
   '/coupons': 'marketing',

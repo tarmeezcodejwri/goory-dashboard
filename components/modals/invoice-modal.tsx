@@ -3,8 +3,18 @@
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
+import RyalIcon from '@/components/shared/RyalIcon'
 import { X } from 'lucide-react'
 import type { Order } from '@/types'
+
+function InvoiceAmount({ value }: { value: number }) {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap" dir="ltr">
+      {value.toFixed(2)}
+      <RyalIcon className="h-[11px] w-[9px] shrink-0" />
+    </span>
+  )
+}
 
 interface InvoiceModalProps {
   open: boolean
@@ -182,10 +192,10 @@ export function InvoiceModal({ open, onOpenChange, order }: InvoiceModalProps) {
                         {item.quantity}
                       </td>
                       <td className="py-2.5 px-3 text-[12px]" style={{ color: '#000000' }}>
-                        {item.price.toFixed(2)} ر.س
+                        <InvoiceAmount value={item.price} />
                       </td>
                       <td className="py-2.5 px-3 text-[12px]" style={{ color: '#000000' }}>
-                        {item.total.toFixed(2)} ر.س
+                        <InvoiceAmount value={item.total} />
                       </td>
                     </tr>
                   ))}
@@ -201,7 +211,7 @@ export function InvoiceModal({ open, onOpenChange, order }: InvoiceModalProps) {
               {/* Subtotal */}
               <div className="flex items-center justify-between py-1">
                 <span className="text-[12px]" style={{ color: '#000000', lineHeight: '18px' }}>
-                  {order.subtotal.toFixed(2)} ر.س
+                  <InvoiceAmount value={order.subtotal} />
                 </span>
                 <span className="text-[12px]" style={{ color: '#000000', lineHeight: '18px' }}>
                   المجموع الفرعي
@@ -211,7 +221,7 @@ export function InvoiceModal({ open, onOpenChange, order }: InvoiceModalProps) {
               {/* Shipping */}
               <div className="flex items-center justify-between py-1">
                 <span className="text-[12px]" style={{ color: '#000000', lineHeight: '18px' }}>
-                  {order.shippingCost.toFixed(2)} ر.س
+                  <InvoiceAmount value={order.shippingCost} />
                 </span>
                 <span className="text-[12px]" style={{ color: '#000000', lineHeight: '18px' }}>
                   الشحن
@@ -221,7 +231,7 @@ export function InvoiceModal({ open, onOpenChange, order }: InvoiceModalProps) {
               {/* Tax */}
               <div className="flex items-center justify-between py-1">
                 <span className="text-[12px]" style={{ color: '#000000', lineHeight: '18px' }}>
-                  {order.tax.toFixed(2)} ر.س
+                  <InvoiceAmount value={order.tax} />
                 </span>
                 <span className="text-[12px]" style={{ color: '#000000', lineHeight: '18px' }}>
                   ضريبة 15%
@@ -237,7 +247,7 @@ export function InvoiceModal({ open, onOpenChange, order }: InvoiceModalProps) {
                   className="text-[13px]"
                   style={{ color: '#1B2A8C', lineHeight: '20px' }}
                 >
-                  {order.total.toFixed(2)} ر.س
+                  <InvoiceAmount value={order.total} />
                 </span>
                 <span
                   className="text-[13px]"

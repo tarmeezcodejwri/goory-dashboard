@@ -5,7 +5,9 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { StatusBadge } from '@/components/shared/status-badge'
-import { formatCurrency, formatDate, getInitials } from '@/lib/utils'
+import { CurrencyAmount } from '@/components/shared/currency-amount'
+import RyalIcon from '@/components/shared/RyalIcon'
+import { formatDate, getInitials } from '@/lib/utils'
 import type { Customer, Order } from '@/types'
 import { useState, useEffect } from 'react'
 import { ClientService } from '@/lib/api-services'
@@ -131,7 +133,10 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
                           <StatusBadge status={order.status} type="order" />
                         </td>
                         <td className="py-2.5 px-3 text-[12px] text-right font-medium" style={{ color: '#111827' }}>
-                          {order.total.toFixed(2)}
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap" dir="ltr">
+                            {order.total.toFixed(2)}
+                            <RyalIcon className="h-[11px] w-[9px] shrink-0" />
+                          </span>
                         </td>
                         <td className="py-2.5 px-3 text-[12px] text-right" style={{ color: '#6A7282' }}>
                           {formatDate(order.createdAt)}
@@ -221,7 +226,7 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
             >
               <div className="flex items-center justify-between">
                 <span className="text-[20px] font-bold" style={{ color: '#111827' }}>
-                  {customer.walletBalance == null ? 'غير متاح' : formatCurrency(customer.walletBalance)}
+                  {customer.walletBalance == null ? 'غير متاح' : <CurrencyAmount value={customer.walletBalance} />}
                 </span>
                 <h3 className="text-[14px] font-bold" style={{ color: '#111827' }}>
                   رصيد المحفظة

@@ -102,9 +102,17 @@ export interface Order {
   shippingCost: number
   discount: number
   total: number
+  /** Wallet credit applied at checkout */
+  walletAmount?: number
+  /** total − walletAmount: what COD / bank transfer still has to collect */
+  amountDue?: number
   status: OrderStatus
   paymentStatus: PaymentStatus
   paymentMethod: string
+  /** shipping | pickup | digital — older orders are 'shipping' */
+  fulfillmentMethod?: 'shipping' | 'pickup' | 'digital'
+  /** "Branch name — address" for pickup orders */
+  pickupBranch?: string
   shippingAddress: string
   notes?: string
   trackingNumber?: string
@@ -112,6 +120,51 @@ export interface Order {
   date: Date
   createdAt: Date
   updatedAt: Date
+  /** Stable method id: cod, bank_transfer, visa, mastercard_mada, apple_pay, tabby */
+  paymentMethodCode?: string
+  /** edfapay | tabby | moyasar | cod | bank_transfer | null */
+  paymentGateway?: string | null
+  /** Money already returned through the payment provider */
+  gatewayRefundAmount?: number
+  /** e.g. 'paid_after_cancellation' — needs a finance decision */
+  paymentException?: string | null
+  shipment?: OrderShipment | null
+  /** Payment / fulfilment history (order details only) */
+  events?: OrderEvent[]
+  /** Bank-transfer receipts the customer uploaded, newest first (order details only) */
+  paymentProofs?: OrderPaymentProof[]
+}
+
+export interface OrderPaymentProof {
+  id: string
+  originalName: string
+  mimeType: string
+  size: number
+  /** pending | approved | rejected */
+  status: string
+  createdAt: Date
+}
+
+export interface OrderShipment {
+  otoShipmentId?: string
+  trackingNumber?: string
+  carrier?: string
+  trackingUrl?: string
+  labelUrl?: string
+  otoStatus?: string
+}
+
+export interface OrderEvent {
+  id: string
+  /** manual_payment_status | bank_transfer_approved | bank_transfer_rejected | gateway_refund | payment_expired | shipment_updated | shipment_cancelled */
+  type: string
+  actorType: string
+  adminName?: string
+  amount?: number
+  fromStatus?: string
+  toStatus?: string
+  reason?: string
+  createdAt: Date
 }
 
 // ─── Customer ────────────────────────────────────────────────
