@@ -20,6 +20,7 @@ import { formatCurrency } from '@/lib/utils'
 import { ProductService, CategoryService, BrandService } from '@/lib/api-services'
 import { ApiError } from '@/lib/api-client'
 import { useToast } from '@/hooks/use-toast'
+import { useAuthStore } from '@/store/auth-store'
 import type { Product, Brand } from '@/types'
 
 // ============ Types ============
@@ -122,6 +123,7 @@ function Pagination({
 
 export default function ProductsPage() {
   const { toast } = useToast()
+  const canEditProducts = useAuthStore((state) => state.admin?.permissions.includes('catalog.write') ?? false)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [productModalOpen, setProductModalOpen] = useState(false)
@@ -374,6 +376,7 @@ export default function ProductsPage() {
       cell: ({ row }) => (
         <Switch
           checked={row.original.status === 'active'}
+          disabled={!canEditProducts}
           onCheckedChange={async (checked) => {
             const nextStatus = checked ? 'active' : 'inactive'
             setProducts((prev) =>
@@ -408,14 +411,14 @@ export default function ProductsPage() {
             setSelectedProduct(row.original)
             setDetailsModalOpen(true)
           }}
-          onEdit={() => {
+          onEdit={canEditProducts ? () => {
             setSelectedProduct(row.original)
             setProductModalOpen(true)
-          }}
-          onDelete={() => {
+          } : undefined}
+          onDelete={canEditProducts ? () => {
             setSelectedProduct(row.original)
             setDeleteModalOpen(true)
-          }}
+          } : undefined}
         />
       ),
     },
@@ -427,8 +430,8 @@ export default function ProductsPage() {
           <PageHeader
             title="المنتجات"
             breadcrumb="الرئيسية / المنتجات"
-            description="إدارة منتجات المتجر"
-            action={
+            description={canEditProducts ? 'إدارة منتجات المتجر' : 'عرض منتجات المتجر'}
+            action={canEditProducts && (
               <div className="flex flex-wrap items-center gap-2">
                 <Button onClick={() => setProductModalOpen(true)} className="bg-[#1B2A8C] hover:bg-[#16237a] text-white text-[13px]">
                   <Plus className="w-4 h-4 ms-2" />
@@ -460,7 +463,7 @@ export default function ProductsPage() {
                   {isImporting ? 'جاري الاستيراد...' : 'استيراد جماعي'}
                 </Button>
               </div>
-            }
+            )}
           />
 
           <FilterBar
@@ -498,11 +501,11 @@ export default function ProductsPage() {
                 <h2 className="text-[14px] sm:text-[16px] font-medium" style={{ color: '#000000' }}>
                   إدارة الفئات
                 </h2>
-                <span className="text-[12px]" style={{ color: '#6A7282' }}>
+                {canEditProducts && <span className="text-[12px]" style={{ color: '#6A7282' }}>
                   (قابلة للسحب)
-                </span>
+                </span>}
               </div>
-              <div className="flex items-center gap-2">
+              {canEditProducts && <div className="flex items-center gap-2">
                 <Button
                   onClick={() => {
                     setSelectedCategory(null)
@@ -513,7 +516,7 @@ export default function ProductsPage() {
                   <Plus className="w-3.5 h-3.5 ms-1" />
                   إضافة فئة
                 </Button>
-              </div>
+              </div>}
             </div>
 
             <div className="space-y-3">
@@ -523,8 +526,8 @@ export default function ProductsPage() {
                 return (
                   <div
                     key={category.id}
-                    draggable
-                    onDragStart={() => handleDragStart(index)}
+                    draggable={canEditProducts}
+                    onDragStart={canEditProducts ? () => handleDragStart(index) : undefined}
                     onDragEnter={() => handleDragEnter(index)}
                     onDragOver={handleDragOver}
                     onDrop={handleDrop}
@@ -538,13 +541,13 @@ export default function ProductsPage() {
                     style={{ backgroundColor: '#FFFFFF' }}
                   >
                     <div className="flex items-center gap-3">
-                      <GripVertical className="h-5 w-5 cursor-grab" style={{ color: '#CBD5E1' }} />
+                      {canEditProducts && <GripVertical className="h-5 w-5 cursor-grab" style={{ color: '#CBD5E1' }} />}
                       <IconBox type={category.iconType} />
                       <span className="text-[14px] font-medium" style={{ color: '#000000' }}>
                         {category.name}
                       </span>
                     </div>
-                    <div className="flex items-center gap-3">
+                    {canEditProducts && <div className="flex items-center gap-3">
                       <button
                         onClick={async () => {
                           try {
@@ -570,7 +573,7 @@ export default function ProductsPage() {
                         checked={category.enabled}
                         onChange={() => toggleCategory(category.id)}
                       />
-                    </div>
+                    </div>}
                   </div>
                 )
               })}
@@ -589,7 +592,7 @@ export default function ProductsPage() {
                   ({brands.length})
                 </span>
               </div>
-              <Button
+              {canEditProducts && <Button
                 onClick={() => {
                   setSelectedBrand(null)
                   setBrandModalOpen(true)
@@ -598,12 +601,12 @@ export default function ProductsPage() {
               >
                 <Plus className="w-3.5 h-3.5 ms-1" />
                 إضافة علامة تجارية
-              </Button>
+              </Button>}
             </div>
 
             {brands.length === 0 ? (
               <p className="rounded-xl border border-dashed px-4 py-6 text-center text-[13px]" style={{ borderColor: '#E2E4E9', color: '#6A7282' }}>
-                لا توجد علامات تجارية بعد. أضف علامة تجارية لتتمكن من إضافة المنتجات.
+                لا توجد علامات تجارية بعد.
               </p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -616,7 +619,7 @@ export default function ProductsPage() {
                     <span className="text-[14px] font-medium truncate" style={{ color: '#000000' }}>
                       {brand.name}
                     </span>
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    {canEditProducts && <div className="flex items-center gap-2 flex-shrink-0">
                       <button
                         onClick={() => {
                           setSelectedBrand(brand)
@@ -634,7 +637,7 @@ export default function ProductsPage() {
                       >
                         حذف
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 ))}
               </div>

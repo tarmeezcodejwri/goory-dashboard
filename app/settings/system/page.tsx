@@ -1,10 +1,11 @@
 'use client'
 
 import { useState, useCallback, useEffect } from 'react'
+import Link from 'next/link'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { PageHeader } from '@/components/layout/page-header'
 import { Switch } from '@/components/ui/switch'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
@@ -679,14 +680,21 @@ export default function SystemSettingsPage() {
           )}
         </div>
 
-        {/* ── Roles & Permissions (static) ──────────────────────────────────── */}
+        {/* ── Roles & Permissions ───────────────────────────────────────────── */}
         <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4 sm:mb-6">
             <div>
               <h3 className="text-lg font-semibold text-slate-900">الأدوار والصلاحيات</h3>
               <p className="text-sm text-slate-500">إدارة الوصول لكل وحدة</p>
             </div>
-            <Button size="sm" variant="outline">إضافة مستخدم</Button>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/settings/users" className={buttonVariants({ size: 'sm', variant: 'outline' })}>
+                إدارة المستخدمين
+              </Link>
+              <Link href="/settings/users/new" className={buttonVariants({ size: 'sm' })}>
+                إضافة مستخدم
+              </Link>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -707,6 +715,8 @@ export default function SystemSettingsPage() {
                   { unit: 'العملاء',          manager: true,  editor: true,  support: true  },
                   { unit: 'التحكم بالتطبيق', manager: true,  editor: false, support: false },
                   { unit: 'التسويق / الكوبونات', manager: true, editor: true, support: false },
+                  { unit: 'المالية', manager: true, editor: false, support: false },
+                  { unit: 'إدارة المستخدمين', manager: true, editor: false, support: false },
                 ].map((row) => (
                   <tr key={row.unit} className="text-right">
                     <td className="py-4 pr-4 font-medium text-slate-800">{row.unit}</td>
@@ -730,6 +740,7 @@ export default function SystemSettingsPage() {
               </tbody>
             </table>
           </div>
+          <p className="mt-3 text-sm text-slate-500">يمكن للدعم عرض المنتجات. تعديل المنتجات متاح للمدير والمحرر.</p>
         </div>
 
         {/* ── Backend note ───────────────────────────────────────────────────── */}

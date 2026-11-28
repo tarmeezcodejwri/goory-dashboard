@@ -10,6 +10,7 @@ import type { Customer, Order } from '@/types'
 import { useState, useEffect } from 'react'
 import { ClientService } from '@/lib/api-services'
 import { useToast } from '@/hooks/use-toast'
+import { useAuthStore } from '@/store/auth-store'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 interface CustomerDetailsModalProps {
@@ -21,6 +22,7 @@ interface CustomerDetailsModalProps {
 
 export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: CustomerDetailsModalProps) {
   const { toast } = useToast()
+  const canEditWallet = useAuthStore((state) => state.admin?.permissions.includes('finance') ?? false)
   const [amount, setAmount] = useState('')
   const [type, setType] = useState<'credit' | 'debit'>('credit')
   const [description, setDescription] = useState('')
@@ -225,7 +227,7 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
                   رصيد المحفظة
                 </h3>
               </div>
-              <div className="space-y-2">
+              {canEditWallet && <div className="space-y-2">
                 <p className="text-[13px] font-medium text-right" style={{ color: '#374151' }}>
                   تعديل الرصيد
                 </p>
@@ -290,7 +292,7 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
                 >
                   {isSaving ? 'جاري الحفظ...' : 'تطبيق التعديل'}
                 </Button>
-              </div>
+              </div>}
             </div>
           </div>
         </div>

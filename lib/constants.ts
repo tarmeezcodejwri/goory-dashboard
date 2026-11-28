@@ -53,6 +53,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     title: 'النظام',
     links: [
       { href: '/settings/system', label: 'الإعدادات', icon: Settings },
+      { href: '/settings/users', label: 'مستخدمو لوحة التحكم', icon: Users },
       { href: '/settings/notifications', label: 'الإشعارات', icon: Bell },
       { href: '/finance', label: 'الفواتير', icon: DollarSign },
       { href: '/reports', label: 'التقارير', icon: BarChart3 },

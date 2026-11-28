@@ -1,9 +1,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/auth-store'
-import { Loader2 } from 'lucide-react'
+import { canAccessPage } from '@/lib/admin-access'
+import { buttonVariants } from '@/components/ui/button'
 import { Sidebar } from './sidebar'
 import { TopBar } from './topbar'
 import { MobileNav } from './mobile-nav'
@@ -14,25 +16,24 @@ interface DashboardShellProps {
 
 export function DashboardShell({ children }: DashboardShellProps) {
   const router = useRouter()
-  const { isAuthenticated, isLoading, initialize } = useAuthStore()
+  const pathname = usePathname()
+  const { admin, isAuthenticated, isInitialized, isLoading, initialize } = useAuthStore()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true)
 
   // Initialize and check authentication
   useEffect(() => {
     initialize()
-    setIsCheckingAuth(false)
   }, [initialize])
 
   useEffect(() => {
-    if (!isCheckingAuth && !isAuthenticated && !isLoading) {
-      router.push('/login')
+    if (isInitialized && !isAuthenticated && !isLoading) {
+      router.replace('/login')
     }
-  }, [isAuthenticated, isLoading, isCheckingAuth, router])
+  }, [isAuthenticated, isLoading, isInitialized, router])
 
   // Show a clean loading overlay while resolving authentication
-  if (isCheckingAuth || isLoading || !isAuthenticated) {
+  if (!isInitialized || isLoading || !isAuthenticated) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
         <div className="flex flex-col items-center gap-4">
@@ -73,7 +74,12 @@ export function DashboardShell({ children }: DashboardShellProps) {
 
         {/* Page Content */}
         <main className="min-h-[calc(100vh-56px)] pt-14 px-4 sm:px-5 pb-24 lg:pb-8">
-          {children}
+          {canAccessPage(admin, pathname) ? children : (
+            <div className="mx-auto mt-8 max-w-md space-y-4 rounded-xl bg-white p-6 text-center shadow-sm">
+              <h1 className="text-lg font-semibold">ليس لديك صلاحية لعرض هذه الصفحة</h1>
+              <Link href="/" className={buttonVariants({ variant: 'outline' })}>العودة إلى لوحة التحكم</Link>
+            </div>
+          )}
         </main>
       </div>
 

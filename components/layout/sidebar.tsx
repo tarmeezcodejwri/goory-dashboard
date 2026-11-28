@@ -10,6 +10,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAuthStore } from '@/store/auth-store'
+import { canAccessPage } from '@/lib/admin-access'
 
 interface SidebarProps {
   collapsed: boolean
@@ -22,6 +23,10 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
   const pathname = usePathname()
   const router = useRouter()
   const logout = useAuthStore((state) => state.logout)
+  const admin = useAuthStore((state) => state.admin)
+  const sections = SIDEBAR_SECTIONS
+    .map((section) => ({ ...section, links: section.links.filter(({ href }) => canAccessPage(admin, href)) }))
+    .filter(({ links }) => links.length > 0)
 
   const handleLogout = async () => {
     await logout()
@@ -60,7 +65,7 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
       {/* Navigation */}
       <ScrollArea className="flex-1 min-h-0 py-2">
         <nav className="flex flex-col px-3">
-          {SIDEBAR_SECTIONS.map((section, sIdx) => (
+          {sections.map((section, sIdx) => (
             <div key={sIdx} className={sIdx > 0 ? 'mt-4' : ''}>
               {/* Section header */}
               {section.title && (isMobile || !collapsed) && (
@@ -74,7 +79,7 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onMobileClose
               {/* Section links */}
               <div className="flex flex-col gap-0.5">
                 {section.links.map((link) => {
-                  const isActive = pathname === link.href
+                  const isActive = pathname === link.href || pathname.startsWith(link.href + '/')
                   const Icon = link.icon
 
                   const linkContent = (

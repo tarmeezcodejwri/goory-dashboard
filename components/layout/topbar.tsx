@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
-import { Menu, Bell, Search, User, LogOut, Settings, ChevronDown, Plus, Mail, MessageSquare, CheckCheck, Loader2 } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import Link from 'next/link'
+import { Menu, Bell, Search, LogOut, Settings, ChevronDown, Plus, Mail, MessageSquare, CheckCheck, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -22,6 +23,7 @@ import { cn } from '@/lib/utils'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/auth-store'
 import { NotificationService } from '@/lib/api-services'
+import { ADMIN_ROLES } from '@/lib/admin-access'
 
 interface TopBarProps {
   onMenuClick: () => void
@@ -62,59 +64,52 @@ function formatTimeAgo(dateInput: Date | string | null): string {
 export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps) {
   const router = useRouter()
   const logout = useAuthStore((state) => state.logout)
+  const admin = useAuthStore((state) => state.admin)
+  const canManageSettings = admin?.permissions.includes('settings') ?? false
   const { toast } = useToast()
-  const [notifications, setNotifications] = useState<QuickNotification[]>([])
+  const [notifications, setNotifications] = useState<QuickNotification[] | null>(null)
   const [readIds, setReadIds] = useState<string[]>([])
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [addModalOpen, setAddModalOpen] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
 
-  // Fetch notifications from API
-  const fetchNotifications = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const res = await NotificationService.getAll()
-      if (res.success && Array.isArray(res.data)) {
-        // Load read IDs from localStorage
+  useEffect(() => {
+    if (!canManageSettings || addModalOpen) return
+
+    let active = true
+    NotificationService.getAll()
+      .then((res) => {
+        if (!active) return
+        if (!res.success || !Array.isArray(res.data)) {
+          setNotifications([])
+          return
+        }
         const storedRead = localStorage.getItem('read_notifications')
         const parsedRead: string[] = storedRead ? JSON.parse(storedRead) : []
         setReadIds(parsedRead)
 
-        const mapped: QuickNotification[] = res.data.map((n) => ({
+        setNotifications(res.data.map((n) => ({
           id: n.id,
           title: n.title,
           message: n.message,
           type: n.type || 'push',
           read: parsedRead.includes(n.id),
           time: formatTimeAgo(n.createdAt),
-        }))
-        setNotifications(mapped)
-      }
-    } catch {
-      // fallback to empty or ignore
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
+        })))
+      })
+      .catch(() => {
+        if (active) setNotifications((previous) => previous ?? [])
+      })
+    return () => { active = false }
+  }, [canManageSettings, addModalOpen])
 
-  useEffect(() => {
-    fetchNotifications()
-  }, [fetchNotifications])
-
-  // Refetch when the modal is closed
-  useEffect(() => {
-    if (!addModalOpen) {
-      fetchNotifications()
-    }
-  }, [addModalOpen, fetchNotifications])
-
-  const unreadCount = notifications.filter((n) => !n.read).length
+  const unreadCount = notifications?.filter((n) => !n.read).length ?? 0
 
   const markAllRead = () => {
+    if (!notifications) return
     const allIds = notifications.map((n) => n.id)
     localStorage.setItem('read_notifications', JSON.stringify(allIds))
     setReadIds(allIds)
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+    setNotifications(notifications.map((n) => ({ ...n, read: true })))
     toast.success('تم تعيين جميع الإشعارات كمقروءة')
   }
 
@@ -123,7 +118,7 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
     localStorage.setItem('read_notifications', JSON.stringify(updatedRead))
     setReadIds(updatedRead)
     setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+      prev?.map((n) => (n.id === id ? { ...n, read: true } : n)) ?? null
     )
   }
 
@@ -182,6 +177,7 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
       <div className="flex items-center gap-2 md:gap-4 shrink-0 px-3 md:px-5">
 
         {/* Notifications Popover */}
+        {canManageSettings && <>
         <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
           <PopoverTrigger
             render={
@@ -244,7 +240,7 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
 
             {/* Notifications List */}
             <div className="max-h-[320px] overflow-y-auto">
-              {isLoading && notifications.length === 0 ? (
+              {notifications === null ? (
                 <div className="flex h-32 items-center justify-center">
                   <Loader2 className="h-5 w-5 animate-spin text-[#1B2A8C]" />
                 </div>
@@ -331,6 +327,7 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
           open={addModalOpen}
           onOpenChange={setAddModalOpen}
         />
+        </>}
 
         {/* User Menu */}
         <DropdownMenu>
@@ -347,7 +344,7 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
               style={{ width: '22px', height: '22px', background: '#1B2A8C' }}
             >
               <span className="text-[10px] text-white font-normal" style={{ fontFamily: "'IBM Plex Sans Arabic', sans-serif" }}>
-                AJ
+                {admin?.name.slice(0, 2)}
               </span>
             </div>
             {/* Name */}
@@ -355,24 +352,22 @@ export function TopBar({ onMenuClick, onToggleCollapse, collapsed }: TopBarProps
               className="text-xs text-black flex-1 text-right"
               style={{ fontFamily: "'IBM Plex Sans Arabic', sans-serif" }}
             >
-              المدير
+              {admin && ADMIN_ROLES[admin.role]}
             </span>
             {/* Dropdown arrow */}
             <ChevronDown className="h-2.5 w-2.5 text-black mr-1" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52" dir="rtl">
             <div className="px-3 py-2 border-b border-slate-100">
-              <p className="text-sm font-semibold text-slate-800">المدير</p>
-              <p className="text-xs text-slate-400">admin@aljoury.sa</p>
+              <p className="break-words text-sm font-semibold text-slate-800">{admin?.name}</p>
+              <p className="break-all text-xs text-slate-500"><bdi>{admin?.email}</bdi></p>
             </div>
-            <DropdownMenuItem className="gap-2 mt-1">
-              <User className="h-4 w-4" />
-              الملف الشخصي
-            </DropdownMenuItem>
-            <DropdownMenuItem className="gap-2">
-              <Settings className="h-4 w-4" />
-              الإعدادات
-            </DropdownMenuItem>
+            {canManageSettings && (
+              <DropdownMenuItem className="gap-2" render={<Link href="/settings/system" />}>
+                <Settings className="h-4 w-4" />
+                الإعدادات
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={async () => {

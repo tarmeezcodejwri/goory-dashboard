@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { LayoutDashboard, ShoppingCart, Package, Users, DollarSign } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { canAccessPage } from '@/lib/admin-access'
+import { useAuthStore } from '@/store/auth-store'
 
 const MOBILE_NAV_ITEMS = [
   { href: '/', label: 'الرئيسية', icon: LayoutDashboard },
@@ -15,10 +17,11 @@ const MOBILE_NAV_ITEMS = [
 
 export function MobileNav() {
   const pathname = usePathname()
+  const admin = useAuthStore((state) => state.admin)
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
-      {MOBILE_NAV_ITEMS.map((item) => {
+      {MOBILE_NAV_ITEMS.filter(({ href }) => canAccessPage(admin, href)).map((item) => {
         const isActive = pathname === item.href
         const Icon = item.icon
         return (
