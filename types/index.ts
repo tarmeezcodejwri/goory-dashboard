@@ -83,6 +83,8 @@ export interface OrderItem {
   id: string
   productId: string
   productName: string
+  imageUrl?: string
+  fallbackImageUrl?: string
   quantity: number
   price: number
   total: number
@@ -94,6 +96,7 @@ export interface Order {
   customerName: string
   customerId: string
   items: OrderItem[]
+  itemPreviews?: OrderItem[]
   subtotal: number
   tax: number
   shippingCost: number

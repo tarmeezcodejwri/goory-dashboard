@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { DataTable } from '@/components/tables/data-table'
 import { StatusBadge } from '@/components/shared/status-badge'
+import { OrderItemThumbnail } from '@/components/shared/order-item-thumbnail'
 import { FilterBar } from '@/components/shared/filter-bar'
 import { Button } from '@/components/ui/button'
 import { OrderDetailsModal } from '@/components/modals/order-details-modal'
@@ -63,6 +64,29 @@ export default function OrdersPage() {
           {row.getValue('customerName')}
         </span>
       ),
+    },
+    {
+      id: 'products',
+      header: 'المنتجات',
+      cell: ({ row }) => {
+        const order = row.original
+        const previews = order.itemPreviews ?? order.items.slice(0, 3)
+        const remaining = order.itemsCount - previews.length
+
+        if (previews.length === 0) return <span className="text-slate-500">—</span>
+
+        return (
+          <div className="flex w-max items-center gap-1.5">
+            {previews.map((item) => <OrderItemThumbnail key={item.id} item={item} />)}
+            {remaining > 0 && (
+              <span className="rounded-md bg-slate-100 px-1.5 py-1 text-xs font-semibold text-slate-600">
+                <bdi aria-hidden>+{remaining}</bdi>
+                <span className="sr-only">{remaining} عناصر إضافية</span>
+              </span>
+            )}
+          </div>
+        )
+      },
     },
     {
       accessorKey: 'total',

@@ -138,7 +138,7 @@ export function mapProduct(raw: any): Product {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Order Item
-// API returns: productId, optionId, productName, brandName, primaryImage,
+// API returns: productId, optionId, productName, brandName, primaryImage, fallbackImage,
 //   skuSnapshot, unitPrice, quantity, totalAmount
 // ─────────────────────────────────────────────────────────────────────────────
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -147,6 +147,8 @@ export function mapOrderItem(raw: any): OrderItem {
     id: str(raw.id),
     productId: str(raw.productId),
     productName: str(raw.productName),
+    imageUrl: str(raw.primaryImage).trim() || undefined,
+    fallbackImageUrl: str(raw.fallbackImage).trim() || undefined,
     quantity: num(raw.quantity),
     price: num(raw.unitPrice ?? raw.price),
     total: num(raw.totalAmount ?? raw.total),
@@ -157,7 +159,7 @@ export function mapOrderItem(raw: any): OrderItem {
 // Order
 // API list: orderNumber, clientName, clientPhone, shippingAddress,
 //   paymentMethodName, subtotal, discountAmount, totalAmount,
-//   paymentStatus, orderStatus, salesChannel, cancellationReason, createdAt
+//   paymentStatus, orderStatus, salesChannel, cancellationReason, createdAt, itemPreviews[], itemsCount
 // API show: + items[] and shipment
 // ─────────────────────────────────────────────────────────────────────────────
 function formatShippingAddress(address: unknown): string {
@@ -182,6 +184,7 @@ export function mapOrder(raw: any): Order {
     customerName: str(raw.clientName ?? raw.customerName ?? ''),
     customerId: str(raw.clientId ?? raw.customerId ?? ''),
     items: arr<OrderItem>(raw.items).map(mapOrderItem),
+    itemPreviews: Array.isArray(raw.itemPreviews) ? raw.itemPreviews.map(mapOrderItem) : undefined,
     subtotal: num(raw.subtotal),
     tax: num(raw.taxAmount ?? raw.tax),
     shippingCost: num(raw.shippingCost ?? 0),

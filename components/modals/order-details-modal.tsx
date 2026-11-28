@@ -6,6 +6,7 @@ import {
   DialogContent,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { OrderItemThumbnail } from '@/components/shared/order-item-thumbnail'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -45,7 +46,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
   const [selectedStatus, setStatus] = useState<string>()
   const [cancellationReason, setCancellationReason] = useState('')
   const [isSaving, setIsSaving] = useState(false)
-  // Full order with items (list endpoint doesn't include items)
+  // Full order with every line item
   const [fullOrder, setFullOrder] = useState<Order | null>(null)
   const [loadError, setLoadError] = useState<string>()
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -175,10 +176,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                           <div className="text-right">
                             <p className="text-[12px] font-medium" style={{ color: '#111827' }}>{item.productName}</p>
                           </div>
-                          <div
-                            className="w-8 h-8 rounded-lg flex-shrink-0"
-                            style={{ backgroundColor: '#F3F4F6', border: '1px solid #E2E4E9' }}
-                          />
+                          <OrderItemThumbnail item={item} decorative />
                         </div>
                       </td>
                     </tr>
