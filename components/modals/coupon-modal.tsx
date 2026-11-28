@@ -18,10 +18,14 @@ const couponSchema = z.object({
   discountType: z.enum(['percentage', 'fixed']),
   discountValue: z.number().min(1, 'القيمة يجب أن تكون أكبر من صفر'),
   minOrderValue: z.number().min(0, 'الحد الأدنى للطلب يجب أن يكون صفراً أو أكثر'),
-  usageLimit: z.number().min(1, 'حد الاستخدام يجب أن يكون 1 على الأقل').optional(),
+  usageLimit: z.number().int().min(1, 'حد الاستخدام يجب أن يكون 1 على الأقل').optional(),
   status: z.enum(['active', 'inactive', 'expired']),
-  validFrom: z.string().min(1, 'تاريخ البدء مطلوب'),
-  validUntil: z.string().min(1, 'تاريخ الانتهاء مطلوب'),
+  validFrom: z.union([z.iso.date(), z.literal('')]),
+  validUntil: z.union([z.iso.date(), z.literal('')]),
+}).refine(({ validFrom, validUntil }) => !validFrom || !validUntil || validFrom <= validUntil, {
+  path: ['validUntil'], message: 'اختر تاريخ انتهاء يساوي تاريخ البدء أو يليه',
+}).refine(({ discountType, discountValue }) => discountType !== 'percentage' || discountValue <= 100, {
+  path: ['discountValue'], message: 'النسبة المئوية لا تتجاوز 100%',
 })
 
 import { CouponService } from '@/lib/api-services'
@@ -53,7 +57,7 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
     },
   })
 
-  const formatIsoDate = (d?: Date | string) => {
+  const formatIsoDate = (d?: Date | string | null) => {
     if (!d) return ''
     try {
       const dateObj = new Date(d)
@@ -71,7 +75,7 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
         discountType: initialData?.discountType ?? 'percentage',
         discountValue: initialData?.discountValue ?? 0,
         minOrderValue: initialData?.minOrderValue ?? 0,
-        usageLimit: initialData?.usageLimit,
+        usageLimit: initialData?.usageLimit ?? undefined,
         status: initialData?.status ?? 'active',
         validFrom: formatIsoDate(initialData?.validFrom),
         validUntil: formatIsoDate(initialData?.validUntil),
@@ -82,25 +86,25 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
   const onSubmit = async (data: CouponFormData) => {
     setIsLoading(true)
     try {
-      // Convert date strings (YYYY-MM-DD) to Date objects to match Partial<Coupon>
       const payload: Parameters<typeof CouponService.create>[0] = {
         ...data,
-        validFrom: new Date(data.validFrom),
-        validUntil: new Date(data.validUntil),
+        usageLimit: data.usageLimit ?? null,
+        validFrom: data.validFrom ? new Date(data.validFrom) : null,
+        validUntil: data.validUntil ? new Date(data.validUntil) : null,
       }
+      if (initialData?.id && data.validFrom === formatIsoDate(initialData.validFrom)) delete payload.validFrom
+      if (initialData?.id && data.validUntil === formatIsoDate(initialData.validUntil)) delete payload.validUntil
 
-      if (initialData?.id) {
-        await CouponService.update(initialData.id, payload)
-        toast.success('تم تعديل الكوبون بنجاح')
-      } else {
-        await CouponService.create(payload)
-        toast.success('تم إضافة الكوبون بنجاح')
-      }
+      const response = initialData?.id
+        ? await CouponService.update(initialData.id, payload)
+        : await CouponService.create(payload)
+      if (!response.success || !response.data) throw new Error(response.message || 'تعذّر تأكيد الحفظ')
+      toast.success(initialData?.id ? 'تم تعديل الكوبون بنجاح' : 'تم إضافة الكوبون بنجاح')
       onSave?.()
       onOpenChange(false)
       form.reset()
-    } catch (err: any) {
-      toast.error(err.message || 'حدث خطأ أثناء حفظ الكوبون')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'حدث خطأ أثناء حفظ الكوبون')
     } finally {
       setIsLoading(false)
     }
@@ -269,7 +273,7 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
                   render={({ field }) => (
                     <FormItem>
                       <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
-                        تاريخ البدء <span className="text-red-500">*</span>
+                        تاريخ البدء
                       </div>
                       <FormControl>
                         <Input
@@ -289,7 +293,7 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
                   render={({ field }) => (
                     <FormItem>
                       <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
-                        تاريخ الانتهاء <span className="text-red-500">*</span>
+                        تاريخ الانتهاء
                       </div>
                       <FormControl>
                         <Input

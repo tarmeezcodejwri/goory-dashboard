@@ -1,20 +1,17 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import { type ColumnDef } from '@tanstack/react-table'
-import { Plus, Printer, Pencil, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { DataTable } from '@/components/tables/data-table'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { FilterBar } from '@/components/shared/filter-bar'
 import { Button } from '@/components/ui/button'
-import { OrderModal } from '@/components/modals/order-modal'
 import { OrderDetailsModal } from '@/components/modals/order-details-modal'
-import { InvoiceModal } from '@/components/modals/invoice-modal'
-import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
 import { formatCurrency } from '@/lib/utils'
 import { OrderService } from '@/lib/api-services'
-import { useToast } from '@/hooks/use-toast'
+import { usePaginatedList } from '@/hooks/use-paginated-list'
 import type { Order } from '@/types'
 
 function formatArabicDate(date: Date | string): string {
@@ -27,52 +24,17 @@ function formatArabicDate(date: Date | string): string {
 }
 
 export default function OrdersPage() {
-  const { toast } = useToast()
-  const [orders, setOrders] = useState<Order[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [paymentFilter, setPaymentFilter] = useState('')
   const [channelFilter, setChannelFilter] = useState('')
-  const [orderModalOpen, setOrderModalOpen] = useState(false)
   const [detailsModalOpen, setDetailsModalOpen] = useState(false)
-  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
 
-  const fetchOrders = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const res = await OrderService.getAll()
-      if (res.success && res.data) {
-        setOrders(res.data)
-      } else {
-        setOrders([])
-        toast.error('فشل في تحميل الطلبات', res.message || 'حدث خطأ في استجابة الخادم')
-      }
-    } catch (err: any) {
-      setOrders([])
-      toast.error('خطأ أثناء تحميل الطلبات', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [toast])
-
-  useEffect(() => {
-    fetchOrders()
-  }, [fetchOrders])
-
-  const filteredOrders = orders.filter((order) => {
-    const matchesSearch =
-      !search ||
-      order.orderNumber.toLowerCase().includes(search.toLowerCase()) ||
-      order.customerName.includes(search)
-    const matchesStatus = !statusFilter || order.status === statusFilter
-    const matchesPayment =
-      !paymentFilter || order.paymentMethod === paymentFilter
-    return matchesSearch && matchesStatus && matchesPayment
-  })
-
+  const fetchOrders = useCallback((page: number, search: string, signal: AbortSignal) =>
+    OrderService.getAll({
+      page, search, perPage: 10, status: statusFilter, paymentMethod: paymentFilter, salesChannel: channelFilter,
+    }, signal), [statusFilter, paymentFilter, channelFilter])
+  const { search, setSearch, setPage, reload, isLoading, data, meta, error } = usePaginatedList(fetchOrders)
 
   const columns: ColumnDef<Order>[] = [
     {
@@ -155,13 +117,6 @@ export default function OrdersPage() {
             <p className="text-xs text-[#6A7282]">الرئيسية / الطلبات</p>
             <h1 className="text-[22px] sm:text-[28px] font-bold leading-[42px] text-black">إدارة الطلبات</h1>
           </div>
-          <Button
-            onClick={() => setOrderModalOpen(true)}
-            className="bg-[#1B2A8C] hover:bg-[#16237a] text-white font-normal rounded-lg px-4 py-2 text-[13px] leading-5 shadow-none gap-1.5 shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            طلب جديد
-          </Button>
         </div>
 
         {/* Filter Bar */}
@@ -174,7 +129,7 @@ export default function OrdersPage() {
               key: 'status',
               label: 'اختر الحالة',
               value: statusFilter,
-              onChange: setStatusFilter,
+              onChange: (value) => { setStatusFilter(value); setPage(1) },
               options: [
                 { label: 'معلق', value: 'pending' },
                 { label: 'قيد التنفيذ', value: 'processing' },
@@ -187,46 +142,27 @@ export default function OrdersPage() {
               key: 'payment',
               label: 'طريقة الدفع',
               value: paymentFilter,
-              onChange: setPaymentFilter,
+              onChange: (value) => { setPaymentFilter(value); setPage(1) },
               options: [
-                { label: 'مدي', value: 'مدي' },
+                { label: 'ماستركارد / مدى', value: 'ماستركارد / مدى' },
                 { label: 'فيزا', value: 'فيزا' },
-                { label: 'Apple Pay', value: 'Apple Pay' },
+                { label: 'آبل باي', value: 'آبل باي' },
                 { label: 'تحويل بنكي', value: 'تحويل بنكي' },
+                { label: 'الدفع عند الاستلام', value: 'الدفع عند الاستلام' },
+                { label: 'تابي', value: 'تابي' },
               ],
             },
             {
               key: 'channel',
               label: 'قناة البيع',
               value: channelFilter,
-              onChange: setChannelFilter,
+              onChange: (value) => { setChannelFilter(value); setPage(1) },
               options: [
-                { label: 'المتجر الإلكتروني', value: 'online' },
-                { label: 'نقطة البيع', value: 'pos' },
+                { label: 'المتجر الإلكتروني', value: 'web' },
                 { label: 'الجوال', value: 'mobile' },
               ],
             },
           ]}
-          actions={
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-[30px] shrink-0 rounded-lg border border-[#1B2A8C] bg-white text-[#1B2A8C] text-xs font-normal px-[9px] hover:bg-[#1B2A8C]/5 gap-2"
-              >
-                <Printer className="h-3 w-3" />
-                طباعة الفواتير
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-[30px] shrink-0 rounded-lg border border-[#1B2A8C] bg-white text-[#1B2A8C] text-xs font-normal px-[5px] hover:bg-[#1B2A8C]/5 gap-2"
-              >
-                <Pencil className="h-3 w-3" />
-                الحالة
-              </Button>
-            </>
-          }
           onReset={() => {
             setSearch('')
             setStatusFilter('')
@@ -237,23 +173,18 @@ export default function OrdersPage() {
 
         {/* Data Table */}
         {isLoading ? (
-          <div className="flex h-40 items-center justify-center">
+          <div role="status" aria-label="جارٍ تحميل الطلبات" className="flex h-40 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-[#1B2A8C]" />
           </div>
-        ) : (
-          <DataTable columns={columns} data={filteredOrders} enableSelection />
+        ) : error ? (
+          <div role="alert" className="space-y-2 rounded-xl border bg-white p-4">
+            <p>تعذّر تحميل الطلبات. {error}</p>
+            <Button variant="outline" onClick={reload}>إعادة المحاولة</Button>
+          </div>
+        ) : meta && (
+          <DataTable columns={columns} data={data} tabLabel={`الطلبات (${meta.total})`}
+            serverPagination={{ ...meta, onPageChange: setPage }} />
         )}
-
-        {/* Modals */}
-        <OrderModal
-          open={orderModalOpen}
-          onOpenChange={(open) => {
-            setOrderModalOpen(open)
-            if (!open) setSelectedOrder(null)
-          }}
-          initialData={selectedOrder ?? undefined}
-          onSave={fetchOrders}
-        />
 
         <OrderDetailsModal
           open={detailsModalOpen}
@@ -262,24 +193,7 @@ export default function OrdersPage() {
             if (!open) setSelectedOrder(null)
           }}
           order={selectedOrder}
-          onSave={fetchOrders}
-        />
-
-        <InvoiceModal
-          open={invoiceModalOpen}
-          onOpenChange={setInvoiceModalOpen}
-          order={selectedOrder}
-        />
-
-        <DeleteConfirmModal
-          open={deleteModalOpen}
-          onOpenChange={setDeleteModalOpen}
-          title="تأكيد حذف الطلب"
-          itemName={selectedOrder?.orderNumber ?? ''}
-          onConfirm={() => {
-            setDeleteModalOpen(false)
-            setSelectedOrder(null)
-          }}
+          onSave={reload}
         />
       </div>
     </DashboardShell>

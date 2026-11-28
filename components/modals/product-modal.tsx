@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast'
 import type { Product } from '@/types'
 import { ProductService, CategoryService, BrandService } from '@/lib/api-services'
+import { ApiError } from '@/lib/api-client'
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
 
@@ -127,7 +128,7 @@ function buildDefaults(p?: Partial<Product>): ProductFormData {
     productType: (p?.productType ?? 'other') as 'sim' | 'mobile' | 'other',
     categoryId: String(p?.categoryId ?? ''),
     brandId: String(p?.brandId ?? ''),
-    basePrice: p?.price ?? 0,
+    basePrice: p?.basePrice ?? p?.price ?? 0,
     discountPrice: p?.compareAtPrice ?? 0,
     cost: p?.cost ?? 0,
     includesTax: p?.isVatIncluded ?? false,
@@ -150,6 +151,16 @@ function buildDefaults(p?: Partial<Product>): ProductFormData {
   }
 }
 
+const presetBadges = [
+  { key: 'badgeBestSeller', labelAr: 'الأكثر مبيعاً', labelEn: 'Best Seller', color: '#F59E0B' },
+  { key: 'badgeNewArrival', labelAr: 'وصل حديثاً', labelEn: 'New Arrival', color: '#10B981' },
+  { key: 'badgeRecommended', labelAr: 'موصى به', labelEn: 'Recommended', color: '#6366F1' },
+] as const
+
+function findCustomBadge(product?: Product) {
+  return product?.badges?.findLast((badge) => !presetBadges.some(({ labelEn }) => labelEn === badge.labelEn))
+}
+
 /** Populate badge & highlight form fields from a fully-loaded Product */
 function applySubEntitiesToDefaults(
   defaults: ProductFormData,
@@ -158,16 +169,13 @@ function applySubEntitiesToDefaults(
   const d = { ...defaults }
 
   // Badges
-  if (product.badges) {
-    for (const badge of product.badges) {
-      if (badge.labelEn === 'Best Seller') d.badgeBestSeller = true
-      else if (badge.labelEn === 'New Arrival') d.badgeNewArrival = true
-      else if (badge.labelEn === 'Recommended') d.badgeRecommended = true
-      else {
-        d.badgeCustomTextAr = badge.labelAr
-        d.badgeCustomTextEn = badge.labelEn
-      }
-    }
+  for (const badge of presetBadges) {
+    d[badge.key] = product.badges?.some((current) => current.labelEn === badge.labelEn) ?? false
+  }
+  const customBadge = findCustomBadge(product)
+  if (customBadge) {
+    d.badgeCustomTextAr = customBadge.labelAr
+    d.badgeCustomTextEn = customBadge.labelEn
   }
 
   // Highlights
@@ -189,119 +197,134 @@ function applySubEntitiesToDefaults(
   return d
 }
 
+type CatalogChanges<T> = {
+  create: T[]
+  update: (Partial<T> & { id: string })[]
+  delete: string[]
+}
+
+function buildCatalogChanges(data: ProductFormData, variants: Variant[], product?: Product) {
+  const previous = product ? applySubEntitiesToDefaults(buildDefaults(product), product) : buildDefaults()
+  const badges: CatalogChanges<{ label_ar: string; label_en: string; color?: string }> = { create: [], update: [], delete: [] }
+  const highlights: CatalogChanges<{ text_ar: string; text_en: string; sort_order: number }> = { create: [], update: [], delete: [] }
+  const options: CatalogChanges<{ name: string; price: number; quantity: number }> = { create: [], update: [], delete: [] }
+
+  for (const { key, labelAr, labelEn, color } of presetBadges) {
+    if (data[key] === previous[key]) continue
+    if (data[key]) badges.create.push({ label_ar: labelAr, label_en: labelEn, color })
+    else {
+      badges.delete.push(...(product?.badges ?? []).filter((badge) => badge.labelEn === labelEn).map(({ id }) => id))
+    }
+  }
+
+  if (data.badgeCustomTextAr !== previous.badgeCustomTextAr || data.badgeCustomTextEn !== previous.badgeCustomTextEn) {
+    const badge = findCustomBadge(product)
+    const labelAr = data.badgeCustomTextAr.trim()
+    const labelEn = data.badgeCustomTextEn.trim()
+    if (!labelAr && labelEn) throw new Error('أدخل النص العربي للشارة المخصصة')
+    if (labelAr) {
+      const fields = { label_ar: labelAr, label_en: labelEn || labelAr }
+      if (badge) badges.update.push({ id: badge.id, ...fields })
+      else badges.create.push({ ...fields, color: '#1B2A8C' })
+    } else if (badge) badges.delete.push(badge.id)
+  }
+
+  for (const slot of [1, 2] as const) {
+    const arabic = `highlight${slot}TextAr` as const
+    const english = `highlight${slot}TextEn` as const
+    const icon = `highlight${slot}Icon` as const
+    if (data[arabic] === previous[arabic] && data[english] === previous[english] && data[icon] === previous[icon]) continue
+    const existing = product?.highlights?.[slot - 1]
+    const textAr = data[arabic].trim()
+    const textEn = data[english].trim()
+    if (!textAr && textEn) throw new Error('أدخل النص العربي لميزة المنتج')
+    if (textAr) {
+      const fields = { text_ar: mergeIconText(data[icon], textAr), text_en: textEn || textAr }
+      if (existing) highlights.update.push({ id: existing.id, ...fields })
+      else highlights.create.push({ ...fields, sort_order: slot })
+    } else if (existing) highlights.delete.push(existing.id)
+  }
+
+  const previousOptions = new Map(product?.options?.map((option) => [option.id, option]))
+  for (const variant of variants) {
+    const original = variant.backendId ? previousOptions.get(variant.backendId) : undefined
+    if (original) {
+      previousOptions.delete(original.id)
+      const fields = {
+        ...(variant.name !== original.name && { name: variant.name.trim() }),
+        ...(variant.price !== original.price && { price: variant.price }),
+        ...(variant.quantity !== original.quantity && { quantity: variant.quantity }),
+      }
+      if (Object.keys(fields).length > 0) options.update.push({ id: original.id, ...fields })
+    } else options.create.push({ name: variant.name.trim(), price: variant.price, quantity: variant.quantity })
+  }
+  options.delete.push(...previousOptions.keys())
+
+  return { badges, highlights, options }
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export function ProductModal({ open, onOpenChange, initialData, onSave, externalCategories }: ProductModalProps) {
   const { toast } = useToast()
   const [isLoading, setIsLoading] = useState(false)
-  const [isLoadingProduct, setIsLoadingProduct] = useState(false)
   const [mediaPreview, setMediaPreview] = useState<string | null>(initialData?.image ?? null)
   const [primaryImageFile, setPrimaryImageFile] = useState<File | null>(null)
-
-  // Variants state (maps to ProductOption on backend)
   const [variants, setVariants] = useState<Variant[]>([])
+  const [fullProduct, setFullProduct] = useState<Product>()
+  const [loadError, setLoadError] = useState<string>()
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const submitting = useRef(false)
+  const nextVariantId = useRef(0)
+  const productId = initialData?.id
+  const waitingForProduct = !!productId && fullProduct?.id !== productId
 
-  // Loaded full product (includes badges, highlights, options)
-  const [fullProduct, setFullProduct] = useState<Product | null>(null)
-
-  const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([])
+  const [loadedCategories, setLoadedCategories] = useState<Array<{ id: string; name: string }>>([])
   const [brands, setBrands] = useState<Array<{ id: string; name: string }>>([])
+  const hasExternalCategories = !!externalCategories?.length
+  const categories = hasExternalCategories ? externalCategories : loadedCategories
 
   const form = useForm<ProductFormData>({
     resolver: zodResolver(productSchema),
     defaultValues: buildDefaults(initialData),
   })
-
-  // ── Sync external categories whenever they change ──────────────────────
-  useEffect(() => {
-    if (externalCategories && externalCategories.length > 0) {
-      setCategories(externalCategories)
-    }
-  }, [externalCategories])
-
-  // ── Load categories & brands when modal opens ────────────────────────────
+  const { reset } = form
 
   useEffect(() => {
     if (!open) return
-    // تحميل الفئات من الـ API فقط إذا لم تُمرَّر من الخارج
-    if (!externalCategories || externalCategories.length === 0) {
-      CategoryService.getAll()
-        .then((res) => {
-          if (res.success && Array.isArray(res.data))
-            setCategories(res.data.map((c: any) => ({ id: c.id, name: c.name })))
-        })
-        .catch(() => {})
+    let active = true
+    if (!hasExternalCategories) {
+      void CategoryService.getAll().then((res) => {
+        if (active && res.success && res.data) setLoadedCategories(res.data)
+      }).catch(() => {})
     }
-    BrandService.getAll()
-      .then((res) => {
-        if (res.success && Array.isArray(res.data))
-          setBrands(res.data.map((b: any) => ({ id: b.id, name: b.name })))
-      })
-      .catch(() => {})
-  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Load full product details (with sub-entities) when editing ────────────
-
-  const loadFullProduct = useCallback(async (id: string) => {
-    setIsLoadingProduct(true)
-    try {
-      const res = await ProductService.getById(id)
-      if (res.success && res.data) {
-        const p = res.data
-        setFullProduct(p)
-        // Populate variants from options
-        if (p.options && p.options.length > 0) {
-          setVariants(
-            p.options.map((o) => ({
-              id: String(o.id),
-              backendId: String(o.id),
-              name: o.name,
-              price: o.price,
-              quantity: o.quantity,
-            }))
-          )
-        } else {
-          setVariants([])
-        }
-        // Reset form with full data + sub-entities
-        const defaults = buildDefaults(p)
-        const withSubs = applySubEntitiesToDefaults(defaults, p)
-        form.reset(withSubs)
-        setMediaPreview(p.image ?? null)
-      }
-    } catch {
-      // fall back to initialData on error
-    } finally {
-      setIsLoadingProduct(false)
-    }
-  }, [form])
-
-  // ── Reset when modal opens ────────────────────────────────────────────────
+    void BrandService.getAll().then((res) => {
+      if (active && res.success && res.data) setBrands(res.data)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [open, hasExternalCategories])
 
   useEffect(() => {
-    if (!open) {
-      // Clean up when closing
-      setFullProduct(null)
-      setVariants([])
-      setPrimaryImageFile(null)
-      setMediaPreview(null)
-      form.reset(buildDefaults(undefined))
-      return
-    }
+    if (!open || !productId) return
+    const controller = new AbortController()
+    const { signal } = controller
+    void ProductService.getById(productId, signal).then(({ success, data, message }) => {
+      if (signal.aborted) return
+      if (!success || data?.id !== productId) throw new Error(message || "استجابة المنتج غير مكتملة")
 
-    if (initialData?.id) {
-      // Edit mode — load full product with sub-entities
-      form.reset(buildDefaults(initialData))
-      setMediaPreview(initialData.image ?? null)
-      loadFullProduct(initialData.id)
-    } else {
-      // Create mode — fresh form
-      form.reset(buildDefaults(undefined))
-      setMediaPreview(null)
-      setVariants([])
-      setFullProduct(null)
-    }
-  }, [open, initialData?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+      reset(applySubEntitiesToDefaults(buildDefaults(data), data))
+      setVariants((data.options ?? []).map(({ id, name, price, quantity }) => ({ id, backendId: id, name, price, quantity })))
+      setMediaPreview(data.image || null)
+      setFullProduct(data)
+    }).catch((error: unknown) => {
+      if (!signal.aborted) setLoadError(error instanceof Error ? error.message : "تعذّر تحميل تفاصيل المنتج")
+    })
+    return () => controller.abort()
+  }, [open, productId, loadAttempt, reset])
+
+  useEffect(() => {
+    if (mediaPreview?.startsWith("blob:")) return () => URL.revokeObjectURL(mediaPreview)
+  }, [mediaPreview])
 
   // ── Watched form fields ───────────────────────────────────────────────────
 
@@ -314,11 +337,13 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
 
   // ── Variant helpers ───────────────────────────────────────────────────────
 
-  const addVariant = () =>
+  const addVariant = () => {
+    const id = 'new-' + ++nextVariantId.current
     setVariants((prev) => [
       ...prev,
-      { id: Date.now().toString(), name: '', price: 0, quantity: 0 },
+      { id, name: '', price: 0, quantity: 0 },
     ])
+  }
 
   const removeVariant = (id: string) =>
     setVariants((prev) => prev.filter((v) => v.id !== id))
@@ -328,180 +353,60 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
       prev.map((v) => (v.id === id ? { ...v, [field]: value } : v))
     )
 
-  // ── Sub-entity sync helpers ───────────────────────────────────────────────
-
-  /** Delete all existing badges/highlights/options for a product */
-  async function clearSubEntities(product: Product) {
-    const tasks: Promise<any>[] = []
-
-    if (product.badges) {
-      for (const b of product.badges) {
-        tasks.push(ProductService.deleteBadge(b.id).catch(() => {}))
-      }
-    }
-    if (product.highlights) {
-      for (const h of product.highlights) {
-        tasks.push(ProductService.deleteHighlight(h.id).catch(() => {}))
-      }
-    }
-    if (product.options) {
-      for (const o of product.options) {
-        tasks.push(ProductService.deleteOption(o.id).catch(() => {}))
-      }
-    }
-    await Promise.all(tasks)
+  const changeOpen = (next: boolean) => {
+    if (!submitting.current) onOpenChange(next)
   }
-
-  /** Create badges/highlights/options for a product after main product save */
-  async function saveSubEntities(productId: string, data: ProductFormData) {
-    const tasks: Promise<any>[] = []
-
-    // Badges
-    if (data.badgeBestSeller)
-      tasks.push(
-        ProductService.createBadge(productId, {
-          label_ar: 'الأكثر مبيعاً',
-          label_en: 'Best Seller',
-          color: '#F59E0B',
-        }).catch(() => {})
-      )
-    if (data.badgeNewArrival)
-      tasks.push(
-        ProductService.createBadge(productId, {
-          label_ar: 'وصل حديثاً',
-          label_en: 'New Arrival',
-          color: '#10B981',
-        }).catch(() => {})
-      )
-    if (data.badgeRecommended)
-      tasks.push(
-        ProductService.createBadge(productId, {
-          label_ar: 'موصى به',
-          label_en: 'Recommended',
-          color: '#6366F1',
-        }).catch(() => {})
-      )
-    if (data.badgeCustomTextAr.trim())
-      tasks.push(
-        ProductService.createBadge(productId, {
-          label_ar: data.badgeCustomTextAr.trim(),
-          label_en: data.badgeCustomTextEn.trim() || data.badgeCustomTextAr.trim(),
-          color: '#1B2A8C',
-        }).catch(() => {})
-      )
-
-    // Highlights
-    if (data.highlight1TextAr.trim())
-      tasks.push(
-        ProductService.createHighlight(productId, {
-          text_ar: mergeIconText(data.highlight1Icon, data.highlight1TextAr),
-          text_en: data.highlight1TextEn.trim() || data.highlight1TextAr.trim(),
-          sort_order: 1,
-        }).catch(() => {})
-      )
-    if (data.highlight2TextAr.trim())
-      tasks.push(
-        ProductService.createHighlight(productId, {
-          text_ar: mergeIconText(data.highlight2Icon, data.highlight2TextAr),
-          text_en: data.highlight2TextEn.trim() || data.highlight2TextAr.trim(),
-          sort_order: 2,
-        }).catch(() => {})
-      )
-
-    // Options (Variants)
-    for (const v of variants) {
-      if (v.name.trim())
-        tasks.push(
-          ProductService.createOption(productId, {
-            name: v.name,
-            price: v.price,
-            quantity: v.quantity,
-          }).catch(() => {})
-        )
-    }
-
-    await Promise.all(tasks)
-  }
-
-  // ── Submit ────────────────────────────────────────────────────────────────
 
   const onSubmit = async (data: ProductFormData) => {
-    if (!initialData?.id && !primaryImageFile) {
-      toast.error('الصورة الرئيسية مطلوبة', 'يرجى رفع صورة للمنتج')
+    if (submitting.current || waitingForProduct) return
+    if (!productId && !primaryImageFile) {
+      toast.error("الصورة الرئيسية مطلوبة", "يرجى رفع صورة للمنتج")
       return
     }
+    submitting.current = true
     setIsLoading(true)
     try {
-      // ── Build multipart/form-data for the main product ──────────────────
       const fd = new FormData()
-      fd.append('name_ar', data.nameAr)
-      fd.append('name_en', data.nameEn)
-      fd.append('product_type', data.productType)
-      fd.append('category_id', data.categoryId)
-      fd.append('brand_id', data.brandId)
-      fd.append('base_price', String(data.basePrice))
-      fd.append('cost_price', String(data.cost))
-      if (data.discountPrice > 0) fd.append('sale_price', String(data.discountPrice))
-      fd.append('quantity', String(data.quantity))
-      fd.append('is_vat_included', data.includesTax ? '1' : '0')
-      fd.append('has_extra_sim', data.hasExtraSim ? '1' : '0')        // ✅ correct field
-      fd.append('requires_shipping', data.requiresShipping ? '1' : '0') // ✅ correct field
-      fd.append('active_on_app', '1')
-      fd.append('active_on_website', '1')
-      if (data.description) fd.append('description', data.description)
-      if (data.metaDescription) fd.append('meta_description', data.metaDescription)
-      if (data.sku) fd.append('sku', data.sku)
-      if (data.barcode) fd.append('barcode', data.barcode)
-      if (primaryImageFile) fd.append('primary_image', primaryImageFile)
-
-      let savedProductId: string
-
-      if (initialData?.id) {
-        // Update existing product — use POST + _method=PUT for multipart
-        fd.append('_method', 'PUT')
-        const res = await ProductService.update(initialData.id, fd)
-        savedProductId = initialData.id
-
-        // ── Sync sub-entities: clear old, create new ──────────────────────
-        // Use the full loaded product if available for deletion
-        const productWithSubs = fullProduct ?? (res.data as Product | undefined)
-        if (productWithSubs) {
-          await clearSubEntities(productWithSubs)
-        }
-        await saveSubEntities(savedProductId, data)
-
-        toast.success('تم تعديل المنتج بنجاح')
-      } else {
-        // Create new product
-        const res = await ProductService.create(fd)
-        savedProductId = String((res.data as any)?.id ?? '')
-
-        // ── Create sub-entities for new product ───────────────────────────
-        if (savedProductId) {
-          await saveSubEntities(savedProductId, data)
-        }
-
-        toast.success('تم إضافة المنتج بنجاح')
+      const defaults = buildDefaults(fullProduct)
+      const values = [
+        ["name_ar", "nameAr"], ["name_en", "nameEn"], ["product_type", "productType"],
+        ["category_id", "categoryId"], ["brand_id", "brandId"], ["base_price", "basePrice"],
+        ["cost_price", "cost"], ["sale_price", "discountPrice"], ["quantity", "quantity"],
+        ["is_vat_included", "includesTax"], ["has_extra_sim", "hasExtraSim"],
+        ["requires_shipping", "requiresShipping"], ["description", "description"],
+        ["meta_description", "metaDescription"], ["sku", "sku"], ["barcode", "barcode"],
+      ] as const
+      for (const [field, key] of values) {
+        const value = data[key]
+        if (fullProduct && value === defaults[key]) continue
+        const encoded = typeof value === "boolean" ? String(Number(value)) : String(value ?? "")
+        fd.append(field, key === "discountPrice" && value === 0 ? "" : encoded)
       }
+      if (!productId) {
+        fd.append("active_on_app", "1")
+        fd.append("active_on_website", "1")
+      }
+      if (primaryImageFile) fd.append("primary_image", primaryImageFile)
 
+      const catalog = buildCatalogChanges(data, variants, fullProduct)
+      fd.append("catalog", JSON.stringify(catalog, (_, value: unknown) =>
+        Array.isArray(value) && value.length === 0 ? undefined : value,
+      ))
+      await ProductService.saveFromEditor(fd, productId)
+      toast.success(productId ? "تم تعديل المنتج بنجاح" : "تم إضافة المنتج بنجاح")
       onSave?.()
       onOpenChange(false)
-    } catch (err: any) {
-      if (err.errors) {
-        const firstError = Object.values(err.errors as Record<string, string[]>)[0]?.[0]
-        toast.error('فشل حفظ المنتج', firstError || err.message || 'يرجى التحقق من البيانات')
-      } else {
-        toast.error('فشل حفظ المنتج', err.message || 'يرجى التحقق من البيانات والمحاولة مرة أخرى')
-      }
+    } catch (error) {
+      const fieldError = error instanceof ApiError ? Object.values(error.errors ?? {})[0]?.[0] : undefined
+      toast.error("فشل حفظ المنتج", fieldError || (error instanceof Error ? error.message : "يرجى المحاولة مرة أخرى"))
     } finally {
+      submitting.current = false
       setIsLoading(false)
     }
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
         showCloseButton={false}
         className="p-0 overflow-hidden gap-0 flex flex-col"
@@ -520,7 +425,8 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
         >
           <button
             type="button"
-            onClick={() => onOpenChange(false)}
+            onClick={() => changeOpen(false)}
+            disabled={isLoading}
             className="flex items-center justify-center w-7 h-7 rounded-md hover:bg-slate-100 transition-colors"
           >
             <X className="h-4 w-4" style={{ color: '#9CA3AF' }} />
@@ -531,17 +437,26 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
         </div>
 
         {/* ── Loading overlay for product fetch ── */}
-        {isLoadingProduct && (
+        {waitingForProduct && !loadError && (
           <div className="flex items-center justify-center gap-2 py-3 text-[13px]" style={{ color: '#1B2A8C', backgroundColor: '#F0F4FF' }}>
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>جارٍ تحميل تفاصيل المنتج...</span>
           </div>
         )}
 
+        {loadError && (
+          <div role="alert" className="space-y-2 border-b px-6 py-3 text-sm">
+            <p>تعذّر تحميل تفاصيل المنتج. {loadError}</p>
+            <Button type="button" variant="outline" onClick={() => { setLoadError(undefined); setLoadAttempt((attempt) => attempt + 1) }}>
+              إعادة المحاولة
+            </Button>
+          </div>
+        )}
+
         {/* ── Two-Column Body ── */}
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col flex-1 overflow-hidden">
-            <div className="flex flex-col md:flex-row overflow-y-auto flex-1" style={{ direction: 'rtl' }}>
+            <div className="flex flex-col md:flex-row overflow-y-auto flex-1" inert={waitingForProduct || isLoading} style={{ direction: 'rtl' }}>
 
               {/* ══════ Right Column — Content & Media ══════ */}
               <div
@@ -1179,7 +1094,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
             >
               <Button
                 type="submit"
-                disabled={isLoading || isLoadingProduct}
+                disabled={isLoading || waitingForProduct}
                 className="flex-1 h-[42px] text-[14px] font-semibold"
                 style={{ backgroundColor: '#1B2A8C', borderRadius: '10px', color: '#FFFFFF', border: 'none' }}
               >
@@ -1195,7 +1110,8 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => onOpenChange(false)}
+                onClick={() => changeOpen(false)}
+                disabled={isLoading}
                 className="flex-1 h-[42px] text-[14px] font-medium"
                 style={{ borderColor: '#E2E4E9', color: '#374151', backgroundColor: '#FFFFFF', borderRadius: '10px' }}
               >

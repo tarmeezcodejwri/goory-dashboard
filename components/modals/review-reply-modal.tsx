@@ -40,13 +40,14 @@ export function ReviewReplyModal({ open, onOpenChange, review, onSave }: ReviewR
     if (!review) return
     setIsLoading(true)
     try {
-      await ReviewService.reply(review.id, data.reply)
+      const response = await ReviewService.reply(review.id, data.reply)
+      if (!response.success) throw new Error(response.message || 'تعذّر تأكيد حفظ الرد')
       toast.success('تم إرسال الرد بنجاح')
       onSave?.()
       onOpenChange(false)
       form.reset()
-    } catch (err: any) {
-      toast.error(err.message || 'حدث خطأ أثناء إرسال الرد')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'حدث خطأ أثناء إرسال الرد')
     } finally {
       setIsLoading(false)
     }

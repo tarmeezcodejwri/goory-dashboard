@@ -97,12 +97,8 @@ export async function apiRequest<T>(
   }
 
   // Attach token from localStorage if client side
-  if (!isServer) {
-    const token = localStorage.getItem('admin_token');
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
-    }
-  }
+  const token = isServer ? null : localStorage.getItem('admin_token');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
 
   // Convert payload body to snake_case
   let requestBody = options.body;
@@ -125,6 +121,12 @@ export async function apiRequest<T>(
     headers,
     body: requestBody,
   });
+
+  if (response.status === 401 && !isServer && token === localStorage.getItem('admin_token')) {
+    localStorage.removeItem('admin_token');
+    localStorage.removeItem('admin_user');
+    window.dispatchEvent(new Event('auth-unauthorized'));
+  }
 
   // Handle No Content
   if (response.status === 204) {
@@ -159,13 +161,6 @@ export async function apiRequest<T>(
   const converted = toCamelCase<ApiResponseEnvelope<T>>(json);
 
   if (!response.ok) {
-    // 401 Unauthorized — clear auth state
-    if (response.status === 401 && !isServer) {
-      localStorage.removeItem('admin_token');
-      localStorage.removeItem('admin_user');
-      window.dispatchEvent(new Event('auth-unauthorized'));
-    }
-
     // 5xx server errors — use a clear message
     const message =
       response.status >= 500

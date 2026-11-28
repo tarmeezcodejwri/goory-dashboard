@@ -1,46 +1,45 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
-import { PageContentModal, type PageContentFormData } from '@/components/modals/page-content-modal'
+import { PageContentModal } from '@/components/modals/page-content-modal'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
-import { Link2, FileText, Loader2 } from 'lucide-react'
+import { FileText, Loader2 } from 'lucide-react'
 import type { PageContent } from '@/types'
 import { PageService } from '@/lib/api-services'
+import { Button } from '@/components/ui/button'
+import { useAuthStore } from '@/store/auth-store'
 
 export default function StaticPagesSettingsPage() {
   const { toast } = useToast()
-  const [pages, setPages] = useState<PageContent[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const authenticated = useAuthStore((state) => state.isAuthenticated)
+  const [revision, setRevision] = useState(0)
+  const [result, setResult] = useState<{ revision: number; pages?: PageContent[]; error?: string }>()
+  const [saving, setSaving] = useState(false)
+  const current = result?.revision === revision ? result : undefined
+  const reload = () => setRevision((value) => value + 1)
 
   // ── Modal state ──────────────────────────────────────────
   const [modalOpen, setModalOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [selectedPage, setSelectedPage] = useState<PageContent | null>(null)
 
-  const fetchPages = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const res = await PageService.getAll()
-      if (res.success && res.data) {
-        setPages(res.data)
-      } else {
-        setPages([])
-        toast.error('فشل تحميل الصفحات الثابتة', res.message || 'حدث خطأ في استجابة الخادم')
-      }
-    } catch (err: any) {
-      setPages([])
-      toast.error('خطأ أثناء تحميل الصفحات الثابتة', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [toast])
-
   useEffect(() => {
-    fetchPages()
-  }, [fetchPages])
+    if (!authenticated) return
+    const controller = new AbortController()
+    void PageService.getAll(controller.signal).then((response) => {
+      if (controller.signal.aborted) return
+      if (!response.success || !response.data) throw new Error(response.message)
+      setResult({ revision, pages: response.data })
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        setResult({ revision, error: (error instanceof Error && error.message) || 'أعد المحاولة.' })
+      }
+    })
+    return () => controller.abort()
+  }, [authenticated, revision])
 
   const openAddModal = () => {
     setSelectedPage(null)
@@ -59,45 +58,43 @@ export default function StaticPagesSettingsPage() {
 
   const confirmDelete = async () => {
     if (selectedPage) {
+      setSaving(true)
       try {
-        await PageService.delete(selectedPage.id)
+        const response = await PageService.delete(selectedPage.id)
+        if (!response.success) throw new Error(response.message)
         toast.success('تم حذف الصفحة بنجاح')
-        fetchPages()
-      } catch (err) {
+        setDeleteOpen(false)
+        setSelectedPage(null)
+        reload()
+      } catch {
         toast.error('فشل حذف الصفحة')
+      } finally {
+        setSaving(false)
       }
-      setDeleteOpen(false)
-      setSelectedPage(null)
     }
   }
 
   const handleSave = () => {
     setModalOpen(false)
     setSelectedPage(null)
-    fetchPages()
+    reload()
   }
 
   const toggleItem = async (id: string) => {
-    const page = pages.find((p) => p.id === id)
+    const page = current?.pages?.find((p) => p.id === id)
     if (!page) return
     const nextVisible = !page.visible
 
-    setPages((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, visible: nextVisible } : p))
-    )
-
+    setSaving(true)
     try {
-      await PageService.update(id, { visible: nextVisible })
-    } catch (err) {
-      setPages((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, visible: page.visible } : p))
-      )
+      const response = await PageService.update(id, { visible: nextVisible })
+      if (!response.success || response.data?.visible !== nextVisible) throw new Error(response.message)
+      reload()
+    } catch {
       toast.error('فشل تحديث حالة الصفحة')
+    } finally {
+      setSaving(false)
     }
-  }
-
-  const handleActionLink = () => {
-    toast.success('إدارة الصفحات الثابتة')
   }
 
 
@@ -112,17 +109,6 @@ export default function StaticPagesSettingsPage() {
           <p className="text-[12px] leading-[18px] text-[#6A7282]">
             الرئيسية / التحكم بالصفحات الثابته
           </p>
-        </div>
-
-        {/* Action Link */}
-        <div className="flex items-center justify-start">
-          <button
-            onClick={handleActionLink}
-            className="flex items-center gap-3 text-[13px] text-black hover:underline cursor-pointer"
-          >
-            <span>إدارة بالصفحات الثابته</span>
-            <Link2 className="w-[16px] h-[16px] text-black" />
-          </button>
         </div>
 
         {/* Section Header */}
@@ -149,13 +135,19 @@ export default function StaticPagesSettingsPage() {
         </div>
 
         {/* Page Cards */}
-        {isLoading ? (
+        {!current ? (
           <div className="flex h-40 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-[#1B2A8C]" />
           </div>
+        ) : current.error ? (
+          <div role="alert" className="space-y-2 rounded-xl border bg-white p-4">
+            <p>تعذّر تحميل الصفحات. {current.error}</p>
+            <Button variant="outline" onClick={reload}>إعادة المحاولة</Button>
+          </div>
         ) : (
           <div className="flex flex-col gap-5">
-            {pages.map((page) => (
+            {current.pages?.length === 0 && <p className="rounded-xl border bg-white p-4 text-sm">لا توجد صفحات ثابتة</p>}
+            {current.pages?.map((page) => (
               <div
                 key={page.id}
                 className="flex flex-wrap sm:flex-nowrap items-center justify-between w-full min-h-[55px] px-3 sm:px-[13px] py-3 sm:py-[11px] bg-white rounded-[10px] border border-[#E2E4E9] transition-all duration-200 gap-2"
@@ -173,7 +165,7 @@ export default function StaticPagesSettingsPage() {
                       {page.title}
                     </span>
                     <span className="text-[10px] leading-[15px] text-[#6A7282]">
-                      {page.subtitle}
+                      <bdi>{page.slug}</bdi>
                     </span>
                   </div>
                 </div>
@@ -183,6 +175,8 @@ export default function StaticPagesSettingsPage() {
                   {/* Toggle Switch */}
                   <Switch
                     checked={page.visible}
+                    disabled={saving}
+                    aria-label={`عرض ${page.title} في المتجر`}
                     onCheckedChange={() => toggleItem(page.id)}
                     className="data-checked:bg-[#1B2A8C]"
                   />
@@ -219,12 +213,13 @@ export default function StaticPagesSettingsPage() {
       </div>
 
       {/* Edit/Add Modal */}
-      <PageContentModal
+      {modalOpen && <PageContentModal
+        key={selectedPage?.id ?? 'new'}
         open={modalOpen}
         onOpenChange={(o) => { setModalOpen(o); if (!o) setSelectedPage(null) }}
         initialData={selectedPage ?? undefined}
         onSave={handleSave}
-      />
+      />}
 
       {/* Delete Confirm Modal */}
       <DeleteConfirmModal
@@ -232,6 +227,7 @@ export default function StaticPagesSettingsPage() {
         onOpenChange={setDeleteOpen}
         title="حذف الصفحة"
         itemName={selectedPage?.title ?? ''}
+        isLoading={saving}
         onConfirm={confirmDelete}
       />
     </DashboardShell>

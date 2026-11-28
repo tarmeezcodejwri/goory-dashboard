@@ -40,6 +40,7 @@ export interface Product {
   metaDescription?: string
   price: number
   compareAtPrice?: number
+  basePrice?: number
   cost: number
   sku: string
   barcode?: string
@@ -132,7 +133,8 @@ export interface Customer {
   avatar?: string
   addresses: Address[]
   ordersCount: number
-  totalSpent: number
+  totalSpent?: number
+  walletBalance?: number
   averageOrderValue: number
   lastOrderDate?: Date
   status: CustomerStatus
@@ -154,10 +156,10 @@ export interface Coupon {
   discountValue: number
   minOrderValue: number
   maxDiscountValue?: number
-  usageLimit?: number
+  usageLimit?: number | null
   usageCount: number
-  validFrom: Date
-  validUntil: Date
+  validFrom: Date | null
+  validUntil: Date | null
   status: CouponStatus
   createdAt: Date
   updatedAt: Date

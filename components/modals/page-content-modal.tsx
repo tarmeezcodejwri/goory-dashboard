@@ -4,135 +4,116 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X, ImageIcon } from 'lucide-react'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Form, FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form'
+import { Form, FormField, FormItem, FormControl, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { RichTextEditor } from '@/components/ui/rich-text-editor'
 import { Switch } from '@/components/ui/switch'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
+import { PageService } from '@/lib/api-services'
+import { ApiError } from '@/lib/api-client'
 import type { PageContent } from '@/types'
 
-const pageContentSchema = z.object({
-  title: z.string().min(2, 'العنوان مطلوب (حرفان على الأقل)'),
-  subtitle: z.string().min(1, 'العنوان الفرعي مطلوب'),
-  slug: z.string().min(2, 'الرابط المختصر مطلوب (حرفان على الأقل)'),
-  content: z.string().min(10, 'المحتوى يجب أن يكون 10 أحرف على الأقل'),
+const pageSchema = z.object({
+  titleAr: z.string().trim().min(1, 'العنوان العربي مطلوب').max(255),
+  titleEn: z.string().trim().min(1, 'العنوان الإنجليزي مطلوب').max(255),
+  slug: z.string().trim().min(1, 'الرابط المختصر مطلوب').max(255),
+  contentAr: z.string().trim().min(1, 'المحتوى العربي مطلوب'),
+  contentEn: z.string().trim().min(1, 'المحتوى الإنجليزي مطلوب'),
   visible: z.boolean(),
-  status: z.enum(['published', 'draft']),
 })
 
-import { PageService } from '@/lib/api-services'
-
-export type PageContentFormData = z.infer<typeof pageContentSchema>
+type PageForm = z.infer<typeof pageSchema>
 
 interface PageContentModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  initialData?: Partial<PageContent>
-  onSave?: (data: PageContentFormData) => void
+  initialData?: PageContent
+  onSave?: () => void
 }
+
+const titleFields = [
+  { name: 'titleAr', label: 'العنوان بالعربية', dir: 'rtl' },
+  { name: 'titleEn', label: 'العنوان بالإنجليزية', dir: 'ltr' },
+  { name: 'slug', label: 'الرابط المختصر (Slug)', dir: 'ltr' },
+] as const
+
+const contentFields = [
+  { name: 'contentAr', label: 'المحتوى بالعربية', dir: 'rtl' },
+  { name: 'contentEn', label: 'المحتوى بالإنجليزية', dir: 'ltr' },
+] as const
 
 export function PageContentModal({ open, onOpenChange, initialData, onSave }: PageContentModalProps) {
   const { toast } = useToast()
-  const [isLoading, setIsLoading] = useState(false)
-
-  const form = useForm<PageContentFormData>({
-    resolver: zodResolver(pageContentSchema),
+  const [saving, setSaving] = useState(false)
+  const form = useForm<PageForm>({
+    resolver: zodResolver(pageSchema),
     defaultValues: {
-      title: initialData?.title ?? 'الصفحات الثابتة والمعلومات',
-      subtitle: initialData?.subtitle ?? 'تصنيف',
+      titleAr: initialData?.titleAr ?? '',
+      titleEn: initialData?.titleEn ?? '',
       slug: initialData?.slug ?? '',
-      content: initialData?.content ?? 'أهلاً بك في الجوري. نحن نحرص على خصوصيتك...',
+      contentAr: initialData?.contentAr ?? '',
+      contentEn: initialData?.contentEn ?? '',
       visible: initialData?.visible ?? true,
-      status: initialData?.status ?? 'draft',
     },
   })
 
-  const onSubmit = async (data: PageContentFormData) => {
-    setIsLoading(true)
+  const onSubmit = async (data: PageForm) => {
+    setSaving(true)
     try {
-      if (initialData?.id) {
-        await PageService.update(initialData.id, data)
-        toast.success('تم حفظ محتوى الصفحة بنجاح')
-      } else {
-        await PageService.create(data)
-        toast.success('تم إضافة الصفحة بنجاح')
-      }
-      onSave?.(data)
+      const response = initialData
+        ? await PageService.update(initialData.id, data)
+        : await PageService.create(data)
+      if (!response.success || !response.data?.id) throw new Error(response.message || 'تعذّر تأكيد الحفظ')
+      toast.success('تم حفظ الصفحة')
+      onSave?.()
       onOpenChange(false)
-      form.reset()
-    } catch (err: any) {
-      toast.error(err.message || 'حدث خطأ أثناء حفظ الصفحة')
+    } catch (error) {
+      const fieldError = error instanceof ApiError ? Object.values(error.errors ?? {})[0]?.[0] : undefined
+      toast.error('فشل حفظ الصفحة', fieldError || (error instanceof Error ? error.message : undefined))
     } finally {
-      setIsLoading(false)
+      setSaving(false)
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="p-0 overflow-hidden gap-0 flex flex-col"
-        style={{
-          maxWidth: '640px',
-          width: '95vw',
-          borderRadius: '16px',
-          boxShadow: '0px 8px 40px rgba(0,0,0,0.12)',
-        }}
-        dir="rtl"
-      >
-        {/* Header */}
-        <div
-          className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b flex-shrink-0"
-          style={{ borderColor: '#E2E4E9' }}
-        >
-          <div className="flex items-center gap-1.5">
-            <ImageIcon className="h-4 w-4" style={{ color: '#1B2A8C' }} />
-          </div>
-          <span className="text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
-            {initialData?.id ? 'تعديل محتوى الصفحة' : form.watch('title') || 'الصفحات الثابتة والمعلومات'}
-          </span>
-        </div>
-
+    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
+      <DialogContent className="max-w-[640px]" dir="rtl">
+        <DialogTitle>{initialData ? 'تعديل الصفحة' : 'إضافة صفحة'}</DialogTitle>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col flex-1 overflow-hidden">
-            <div className="px-4 sm:px-5 py-4 sm:py-5 space-y-4 overflow-y-auto flex-1">
-              {/* Rich text editor */}
-              <FormField
-                control={form.control}
-                name="content"
-                render={({ field }) => (
+          <form onSubmit={form.handleSubmit(onSubmit)} className="min-h-0 space-y-4 overflow-y-auto">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {titleFields.map(({ name, label, dir }) => (
+                <FormField key={name} control={form.control} name={name} render={({ field }) => (
                   <FormItem>
-                    <FormControl>
-                      <RichTextEditor
-                        value={field.value}
-                        onChange={field.onChange}
-                        placeholder="اكتب محتوى الصفحة هنا..."
-                        rows={8}
-                      />
-                    </FormControl>
+                    <FormLabel htmlFor={`page-${name}`}>{label}</FormLabel>
+                    <FormControl><Input {...field} id={`page-${name}`} dir={dir} /></FormControl>
                     <FormMessage />
                   </FormItem>
-                )}
-              />
+                )} />
+              ))}
+              <FormField control={form.control} name="visible" render={({ field }) => (
+                <FormItem className="flex items-center gap-2">
+                  <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} aria-labelledby="page-visibility-label" /></FormControl>
+                  <span id="page-visibility-label" className="text-sm font-medium">عرض في المتجر</span>
+                </FormItem>
+              )} />
             </div>
-
-            {/* Footer */}
-            <div
-              className="flex items-center gap-2 sm:gap-2.5 px-4 sm:px-5 py-3 sm:py-4 border-t flex-shrink-0"
-              style={{ borderColor: '#E2E4E9', backgroundColor: '#F9FAFB' }}
-            >
-              <Button
-                type="submit"
-                disabled={isLoading}
-                className="flex-1 h-[38px] text-[13px] font-medium"
-                style={{ backgroundColor: '#1B2A8C', borderRadius: '8px', color: '#FFFFFF', border: 'none' }}
-              >
-                {isLoading ? 'جارٍ الحفظ...' : 'حفظ محتوى الصفحة'}
-              </Button>
-            </div>
+            {contentFields.map(({ name, label, dir }) => (
+              <FormField key={name} control={form.control} name={name} render={({ field }) => (
+                <FormItem>
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-medium">{label}</legend>
+                    <RichTextEditor value={field.value} onChange={field.onChange} dir={dir} rows={4} />
+                  </fieldset>
+                  <FormMessage />
+                </FormItem>
+              )} />
+            ))}
+            <Button type="submit" disabled={saving} className="w-full bg-[#1B2A8C] text-white">
+              {saving ? 'جارٍ الحفظ...' : 'حفظ الصفحة'}
+            </Button>
           </form>
         </Form>
       </DialogContent>

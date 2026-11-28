@@ -21,6 +21,7 @@ interface AuthState {
 }
 
 const isServer = typeof window === 'undefined';
+const useMock = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_USE_MOCK_DATA === 'true';
 
 export const useAuthStore = create<AuthState>((set, get) => {
   // Setup global event listener for unauthorized access on initialization
@@ -57,7 +58,6 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     login: async (email, password) => {
       set({ isLoading: true, error: null });
-      const useMock = process.env.NEXT_PUBLIC_USE_MOCK_DATA === 'true';
 
       try {
         if (useMock) {
@@ -98,15 +98,14 @@ export const useAuthStore = create<AuthState>((set, get) => {
             throw new Error(res.message || 'فشل تسجيل الدخول.');
           }
         }
-      } catch (err: any) {
-        set({ error: err.message || 'حدث خطأ غير متوقع.', isLoading: false });
+      } catch (err) {
+        set({ error: err instanceof Error ? err.message : 'حدث خطأ غير متوقع.', isLoading: false });
         return false;
       }
     },
 
     logout: async () => {
       set({ isLoading: true });
-      const useMock = process.env.NEXT_PUBLIC_USE_MOCK_DATA === 'true';
 
       try {
         if (!useMock) {

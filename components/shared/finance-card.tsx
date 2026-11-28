@@ -3,7 +3,7 @@ import { DollarSign, TrendingUp, TrendingDown } from 'lucide-react'
 
 interface FinanceCardProps {
   title: string
-  value: number
+  value: number | null
   type: 'revenue' | 'expenses' | 'profit'
   subtitle?: string
 }
@@ -23,7 +23,7 @@ export function FinanceCard({ title, value, type, subtitle }: FinanceCardProps) 
       <div className="flex justify-between items-start">
         <div>
           <p className="text-white/70 text-sm mb-1">{title}</p>
-          <p className="text-3xl font-bold tabular-nums ltr">{formatCurrency(value)}</p>
+          <p className="text-3xl font-bold tabular-nums ltr">{value === null ? 'غير متاح' : formatCurrency(value)}</p>
         </div>
         <Icon className="w-10 h-10 text-white/50" />
       </div>

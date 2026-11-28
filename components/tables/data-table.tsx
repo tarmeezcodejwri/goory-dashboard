@@ -34,6 +34,11 @@ interface DataTableProps<TData, TValue> {
   enableSelection?: boolean
   /** Optional tab bar label shown above the table header, e.g. "جميع العملاء (120)" */
   tabLabel?: string
+  serverPagination?: {
+    currentPage: number
+    lastPage: number
+    onPageChange: (page: number) => void
+  }
 }
 
 export function DataTable<TData, TValue>({
@@ -43,6 +48,7 @@ export function DataTable<TData, TValue>({
   searchPlaceholder = 'بحث...',
   enableSelection = false,
   tabLabel,
+  serverPagination,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = useState<SortingState>([])
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
@@ -82,14 +88,20 @@ export function DataTable<TData, TValue>({
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
     onRowSelectionChange: setRowSelection,
+    manualPagination: !!serverPagination,
+    enableSorting: !serverPagination,
     state: { sorting, columnFilters, rowSelection },
     initialState: {
       pagination: { pageSize: 10 },
     },
   })
 
-  const currentPage = table.getState().pagination.pageIndex + 1
-  const totalPages = table.getPageCount()
+  const currentPage = serverPagination?.currentPage ?? table.getState().pagination.pageIndex + 1
+  const totalPages = serverPagination?.lastPage ?? table.getPageCount()
+  const changePage = (page: number) => {
+    if (serverPagination) serverPagination.onPageChange(page)
+    else table.setPageIndex(page - 1)
+  }
 
   // Generate visible page numbers (up to 5 pages)
   const pageNumbers = useMemo(() => {
@@ -179,10 +191,11 @@ export function DataTable<TData, TValue>({
             size="sm"
             className={cn(
               "h-7 w-7 rounded-[6px] p-0 border-[#E2E4E9] text-slate-500 hover:bg-slate-50",
-              !table.getCanPreviousPage() && "opacity-40 cursor-not-allowed"
+              currentPage <= 1 && "opacity-40 cursor-not-allowed"
             )}
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
+            onClick={() => changePage(currentPage - 1)}
+            disabled={currentPage <= 1}
+            aria-label="الصفحة السابقة"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </Button>
@@ -199,7 +212,8 @@ export function DataTable<TData, TValue>({
                   ? "bg-[#1B2A8C] text-white border-[#1B2A8C] hover:bg-[#1B2A8C]"
                   : "bg-white text-slate-600 border-[#E2E4E9] hover:bg-slate-50"
               )}
-              onClick={() => table.setPageIndex(page - 1)}
+              onClick={() => changePage(page)}
+              aria-current={page === currentPage ? 'page' : undefined}
             >
               {page}
             </Button>
@@ -211,10 +225,11 @@ export function DataTable<TData, TValue>({
             size="sm"
             className={cn(
               "h-7 w-7 rounded-[6px] p-0 border-[#E2E4E9] text-slate-500 hover:bg-slate-50",
-              !table.getCanNextPage() && "opacity-40 cursor-not-allowed"
+              currentPage >= totalPages && "opacity-40 cursor-not-allowed"
             )}
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
+            onClick={() => changePage(currentPage + 1)}
+            disabled={currentPage >= totalPages}
+            aria-label="الصفحة التالية"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </Button>

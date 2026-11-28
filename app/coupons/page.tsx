@@ -1,18 +1,19 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { type ColumnDef } from '@tanstack/react-table'
 import { Plus, Tag, Loader2 } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { PageHeader } from '@/components/layout/page-header'
 import { DataTable } from '@/components/tables/data-table'
-import { DataTableRowActions } from '@/components/tables/data-table-row-actions'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { CouponModal } from '@/components/modals/coupon-modal'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
 import { CouponService } from '@/lib/api-services'
 import { useToast } from '@/hooks/use-toast'
+import { usePaginatedList } from '@/hooks/use-paginated-list'
+import { formatDate } from '@/lib/utils'
 import type { Coupon } from '@/types'
 
 // ============ Custom Components ============
@@ -40,35 +41,15 @@ function TypeBadge({ type }: { type: 'percentage' | 'fixed' }) {
 
 // ============ Page Component ============
 
+const fetchCoupons = (page: number, _search: string, signal: AbortSignal) => CouponService.getAll(page, signal)
+
 export default function CouponsPage() {
   const { toast } = useToast()
   const [modalOpen, setModalOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [selected, setSelected] = useState<Coupon | null>(null)
-  const [coupons, setCoupons] = useState<Coupon[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-
-  const fetchCoupons = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const res = await CouponService.getAll()
-      if (res.success && res.data) {
-        setCoupons(res.data)
-      } else {
-        setCoupons([])
-        toast.error('فشل في تحميل كوبونات الخصم', res.message || 'حدث خطأ في استجابة الخادم')
-      }
-    } catch (err: any) {
-      setCoupons([])
-      toast.error('خطأ أثناء تحميل كوبونات الخصم', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [toast])
-
-  useEffect(() => {
-    fetchCoupons()
-  }, [fetchCoupons])
+  const { data, meta, error, reload, setPage, isLoading } = usePaginatedList(fetchCoupons)
+  const [updating, setUpdating] = useState<string>()
 
   const columns: ColumnDef<Coupon>[] = [
     {
@@ -116,17 +97,11 @@ export default function CouponsPage() {
     {
       accessorKey: 'validUntil',
       header: 'الانتهاء',
-      cell: ({ row }) => {
-        const date = new Date(row.getValue('validUntil'))
-        const day = date.getDate()
-        const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
-        const monthShort = months[date.getMonth()].substring(0, 3)
-        return (
-          <span className="text-[12px]" style={{ color: '#6A7282' }}>
-            {day} {monthShort}
-          </span>
-        )
-      },
+      cell: ({ row }) => (
+        <span className="text-[12px] text-slate-500">
+          {row.original.validUntil ? formatDate(row.original.validUntil) : "بلا تاريخ انتهاء"}
+        </span>
+      ),
     },
     {
       id: 'status',
@@ -135,23 +110,19 @@ export default function CouponsPage() {
         <div className="flex items-center gap-2">
           <Switch
             checked={row.original.status === 'active'}
+            disabled={!!updating}
             onCheckedChange={async (checked) => {
-              const nextStatus = checked ? 'active' : 'inactive'
-              setCoupons((prev) =>
-                prev.map((c) =>
-                  c.id === row.original.id ? { ...c, status: nextStatus } : c
-                )
-              )
+              const status = checked ? "active" : "inactive"
+              setUpdating(row.original.id)
               try {
-                await CouponService.update(row.original.id, { status: nextStatus })
-                toast.success('تم تحديث حالة الكوبون بنجاح')
-              } catch (err) {
-                setCoupons((prev) =>
-                  prev.map((c) =>
-                    c.id === row.original.id ? { ...c, status: checked ? 'inactive' : 'active' } : c
-                  )
-                )
-                toast.error('فشل تحديث حالة الكوبون')
+                const response = await CouponService.update(row.original.id, { status })
+                if (!response.success || response.data?.status !== status) throw new Error(response.message)
+                reload()
+                toast.success("تم تحديث حالة الكوبون")
+              } catch {
+                toast.error("فشل تحديث حالة الكوبون")
+              } finally {
+                setUpdating(undefined)
               }
             }}
           />
@@ -164,6 +135,9 @@ export default function CouponsPage() {
             }}
           >
             تعديل
+          </button>
+          <button className="text-[12px] text-red-700" onClick={() => { setSelected(row.original); setDeleteOpen(true) }}>
+            حذف
           </button>
         </div>
       ),
@@ -196,8 +170,13 @@ export default function CouponsPage() {
           <div className="flex h-40 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-[#1B2A8C]" />
           </div>
-        ) : (
-          <DataTable columns={columns} data={coupons} />
+        ) : error ? (
+          <div role="alert" className="space-y-2 rounded-xl border bg-white p-4">
+            <p>تعذّر تحميل الكوبونات. {error}</p>
+            <Button variant="outline" onClick={reload}>إعادة المحاولة</Button>
+          </div>
+        ) : meta && (
+          <DataTable columns={columns} data={data} serverPagination={{ ...meta, onPageChange: setPage }} />
         )}
 
         <CouponModal
@@ -207,7 +186,7 @@ export default function CouponsPage() {
             if (!o) setSelected(null)
           }}
           initialData={selected ?? undefined}
-          onSave={fetchCoupons}
+          onSave={reload}
         />
         <DeleteConfirmModal
           open={deleteOpen}
@@ -217,10 +196,11 @@ export default function CouponsPage() {
           onConfirm={async () => {
             if (selected) {
               try {
-                await CouponService.delete(selected.id)
+                const response = await CouponService.delete(selected.id)
+                if (!response.success) throw new Error(response.message)
                 toast.success('تم حذف الكوبون بنجاح')
-                fetchCoupons()
-              } catch (err) {
+                reload()
+              } catch {
                 toast.error('فشل حذف الكوبون')
               }
             }

@@ -1,110 +1,86 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { PageHeader } from '@/components/layout/page-header'
 import { ReviewCard } from '@/components/shared/review-card'
 import { ReviewReplyModal } from '@/components/modals/review-reply-modal'
-import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
+import { Button } from '@/components/ui/button'
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import { ReviewService } from '@/lib/api-services'
+import { usePaginatedList } from '@/hooks/use-paginated-list'
 import { useToast } from '@/hooks/use-toast'
-import { Loader2, MessageCircle } from 'lucide-react'
-import type { Review } from '@/types'
+import type { Review, ReviewStatus } from '@/types'
 
 export default function ReviewsPage() {
   const { toast } = useToast()
-  const [reviews, setReviews] = useState<Review[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [replyModalOpen, setReplyModalOpen] = useState(false)
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
-  const [selectedReview, setSelectedReview] = useState<Review | null>(null)
+  const [selectedReview, setSelectedReview] = useState<Review>()
+  const [filter, setFilter] = useState<ReviewStatus | 'all'>('all')
+  const [saving, setSaving] = useState<string>()
+  const fetchReviews = useCallback((page: number, _search: string, signal: AbortSignal) =>
+    ReviewService.getAll({ page, perPage: 12, status: filter === 'all' ? undefined : filter }, signal), [filter])
+  const { data, meta, error, reload, isLoading, setPage } = usePaginatedList(fetchReviews)
 
-  const fetchReviews = useCallback(async () => {
-    setIsLoading(true)
+  async function moderate(id: string, status: 'approved' | 'rejected') {
+    setSaving(id)
     try {
-      const res = await ReviewService.getAll()
-      if (res.success && res.data) {
-        setReviews(res.data)
-      } else {
-        setReviews([])
-        toast.error('فشل في تحميل التقييمات', res.message || 'حدث خطأ في استجابة الخادم')
-      }
-    } catch (err: any) {
-      setReviews([])
-      toast.error('خطأ أثناء تحميل التقييمات', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
+      const response = await ReviewService.update(id, status)
+      if (!response.success) throw new Error(response.message || 'تعذّر تأكيد تحديث التقييم')
+      reload()
+      toast.success('تم تحديث حالة التقييم')
+    } catch (failure) {
+      toast.error('تعذّر تحديث التقييم', failure instanceof Error ? failure.message : undefined)
     } finally {
-      setIsLoading(false)
+      setSaving(undefined)
     }
-  }, [toast])
-
-  useEffect(() => {
-    fetchReviews()
-  }, [fetchReviews])
+  }
 
   return (
     <DashboardShell>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <PageHeader title="التقييمات" description="إدارة تقييمات العملاء على المنتجات" />
-
+        <Select value={filter} onValueChange={(value) => {
+          if (!value) return
+          setFilter(value)
+          setPage(1)
+        }}>
+          <SelectTrigger aria-label="حالة التقييم"><SelectValue /></SelectTrigger>
+          <SelectContent dir="rtl">
+            <SelectItem value="all">جميع التقييمات</SelectItem>
+            <SelectItem value="pending">قيد المراجعة</SelectItem>
+            <SelectItem value="approved">معتمد</SelectItem>
+            <SelectItem value="rejected">مرفوض</SelectItem>
+          </SelectContent>
+        </Select>
         {isLoading ? (
-          <div className="flex h-40 items-center justify-center">
+          <div role="status" aria-label="جارٍ تحميل التقييمات" className="flex h-40 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-[#1B2A8C]" />
           </div>
-        ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {reviews.length === 0 ? (
-              <div className="col-span-full flex flex-col items-center justify-center h-40 gap-2">
-                <MessageCircle className="h-8 w-8 text-slate-300" />
-                <p className="text-sm text-slate-500">لا توجد تقييمات حتى الآن</p>
-              </div>
-            ) : (
-              reviews.map((review) => (
-                <ReviewCard
-                  key={review.id}
-                  review={review}
-                  onReply={() => {
-                    setSelectedReview(review)
-                    setReplyModalOpen(true)
-                  }}
-                  onDelete={() => {
-                    setSelectedReview(review)
-                    setDeleteModalOpen(true)
-                  }}
-                />
-              ))
-            )}
+        ) : error ? (
+          <div role="alert" className="space-y-2 rounded-xl border bg-white p-4">
+            <p>تعذّر تحميل التقييمات. {error}</p>
+            <Button variant="outline" onClick={reload}>إعادة المحاولة</Button>
           </div>
+        ) : (
+          <>
+            {!data.length && <p className="rounded-xl border bg-white p-4 text-sm">لا توجد تقييمات</p>}
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {data.map((review) => <ReviewCard key={review.id} review={review} busy={!!saving}
+                onReply={() => setSelectedReview(review)} onModerate={(status) => moderate(review.id, status)} />)}
+            </div>
+            {meta && meta.lastPage > 1 && (
+              <nav aria-label="صفحات التقييمات" className="flex items-center gap-2">
+                <Button variant="outline" disabled={meta.currentPage <= 1} onClick={() => setPage(meta.currentPage - 1)}>السابق</Button>
+                <span>{meta.currentPage} / {meta.lastPage}</span>
+                <Button variant="outline" disabled={meta.currentPage >= meta.lastPage} onClick={() => setPage(meta.currentPage + 1)}>التالي</Button>
+              </nav>
+            )}
+          </>
         )}
-
-        <ReviewReplyModal
-          open={replyModalOpen}
-          onOpenChange={(o: boolean) => { setReplyModalOpen(o); if (!o) setSelectedReview(null) }}
-          review={selectedReview}
-          onSave={fetchReviews}
-        />
-        <DeleteConfirmModal
-          open={deleteModalOpen}
-          onOpenChange={setDeleteModalOpen}
-          title="تأكيد حذف التقييم"
-          itemName={`تقييم ${selectedReview?.customerName ?? ''}`}
-          onConfirm={async () => {
-            if (selectedReview) {
-              try {
-                // ReviewService.delete() throws a descriptive error since the
-                // backend does NOT support DELETE /reviews/{id}
-                await ReviewService.delete(selectedReview.id)
-                toast.success('تم حذف التقييم بنجاح')
-                fetchReviews()
-              } catch (err: any) {
-                // The stub throws a meaningful Arabic message — show it directly
-                toast.error('تعذر حذف التقييم', err.message)
-              }
-            }
-            setDeleteModalOpen(false)
-            setSelectedReview(null)
-          }}
-        />
       </div>
+      {selectedReview && <ReviewReplyModal key={selectedReview.id} open review={selectedReview}
+        onOpenChange={(open) => { if (!open) setSelectedReview(undefined) }} onSave={reload} />}
     </DashboardShell>
   )
 }

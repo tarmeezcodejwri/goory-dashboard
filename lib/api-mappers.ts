@@ -33,6 +33,11 @@ import type {
 const num = (v: unknown): number => parseFloat(String(v ?? 0)) || 0;
 const str = (v: unknown): string => (v == null ? '' : String(v));
 const bool = (v: unknown): boolean => Boolean(v);
+const optionalAmount = (value: unknown): number | undefined => {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return;
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : undefined;
+};
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
@@ -93,6 +98,7 @@ export function mapProduct(raw: any): Product {
     description: str(raw.description),
     metaDescription: raw.metaDescription ? str(raw.metaDescription) : undefined,
     price,
+    basePrice: optionalAmount(raw.basePrice),
     compareAtPrice: raw.salePrice ? num(raw.salePrice) : undefined,
     cost: num(raw.costPrice ?? raw.cost),
     sku: str(raw.sku),
@@ -152,13 +158,23 @@ export function mapOrderItem(raw: any): OrderItem {
 // API list: orderNumber, clientName, clientPhone, shippingAddress,
 //   paymentMethodName, subtotal, discountAmount, totalAmount,
 //   paymentStatus, orderStatus, salesChannel, cancellationReason, createdAt
-// API show: + items[]
+// API show: + items[] and shipment
 // ─────────────────────────────────────────────────────────────────────────────
+function formatShippingAddress(address: unknown): string {
+  if (typeof address === 'string') return address.trim();
+  if (!address || typeof address !== 'object' || Array.isArray(address)) return '';
+
+  const parts = address as Record<string, unknown>;
+  return [parts.addressLine1 ?? parts.address, parts.addressLine2, parts.city, parts.postalCode, parts.country]
+    .filter((part): part is string | number => typeof part === 'string' || typeof part === 'number')
+    .map((part) => String(part).trim())
+    .filter(Boolean)
+    .join('، ');
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function mapOrder(raw: any): Order {
-  const rawStatus = str(raw.orderStatus ?? raw.status ?? 'pending');
-  const mappedStatus: Order['status'] =
-    rawStatus === 'confirmed' ? 'processing' : _mapOrderStatus(rawStatus);
+  const mappedStatus = _mapOrderStatus(str(raw.orderStatus ?? raw.status ?? 'pending'));
 
   return {
     id: str(raw.id),
@@ -167,16 +183,16 @@ export function mapOrder(raw: any): Order {
     customerId: str(raw.clientId ?? raw.customerId ?? ''),
     items: arr<OrderItem>(raw.items).map(mapOrderItem),
     subtotal: num(raw.subtotal),
-    tax: num(raw.tax ?? 0),
+    tax: num(raw.taxAmount ?? raw.tax),
     shippingCost: num(raw.shippingCost ?? 0),
     discount: num(raw.discountAmount ?? raw.discount ?? 0),
     total: num(raw.totalAmount ?? raw.total),
     status: mappedStatus,
     paymentStatus: (raw.paymentStatus ?? 'pending') as Order['paymentStatus'],
     paymentMethod: str(raw.paymentMethodName ?? raw.paymentMethod ?? ''),
-    shippingAddress: str(raw.shippingAddress ?? ''),
+    shippingAddress: formatShippingAddress(raw.shippingAddress),
     notes: raw.notes ? str(raw.notes) : undefined,
-    trackingNumber: raw.trackingNumber ? str(raw.trackingNumber) : undefined,
+    trackingNumber: str(raw.shipment?.trackingNumber ?? raw.trackingNumber) || undefined,
     itemsCount: num(raw.itemsCount ?? arr(raw.items).length),
     date: new Date(raw.createdAt ?? Date.now()),
     createdAt: new Date(raw.createdAt ?? Date.now()),
@@ -186,6 +202,7 @@ export function mapOrder(raw: any): Order {
 
 function _mapOrderStatus(status: string): Order['status'] {
   const valid: Order['status'][] = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+  if (status === 'confirmed') return 'processing';
   return valid.includes(status as Order['status'])
     ? (status as Order['status'])
     : 'pending';
@@ -208,7 +225,8 @@ export function mapCustomer(raw: any): Customer {
     avatar: raw.imageUrl ? str(raw.imageUrl) : undefined,
     addresses: arr(raw.addresses),
     ordersCount: num(raw.totalOrders ?? raw.ordersCount ?? 0),
-    totalSpent: num(raw.totalSpent ?? raw.walletBalance ?? 0),
+    totalSpent: optionalAmount(raw.totalSpent),
+    walletBalance: optionalAmount(raw.walletBalance),
     averageOrderValue: num(raw.averageOrderValue ?? 0),
     lastOrderDate: raw.lastOrderDate ? new Date(raw.lastOrderDate) : undefined,
     status,
@@ -313,8 +331,8 @@ export function mapCoupon(raw: any): Coupon {
     minOrderValue: num(raw.minOrderAmount ?? 0),
     usageLimit: raw.usageLimit ? num(raw.usageLimit) : undefined,
     usageCount: num(raw.usageCount ?? 0),
-    validFrom: new Date(raw.startDate ?? Date.now()),
-    validUntil: new Date(raw.expireAt ?? Date.now()),
+    validFrom: raw.startDate ? new Date(raw.startDate) : null,
+    validUntil: raw.expireAt ? new Date(raw.expireAt) : null,
     status: isAct ? 'active' : 'inactive',
     createdAt: new Date(raw.createdAt ?? Date.now()),
     updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),

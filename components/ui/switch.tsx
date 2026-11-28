@@ -4,7 +4,7 @@ import React from "react"
 
 import { cn } from "@/lib/utils"
 
-type SwitchProps = {
+type SwitchProps = Pick<React.ComponentProps<"button">, "id" | "aria-label" | "aria-labelledby"> & {
   checked: boolean
   onChange?: (v: boolean) => void
   onCheckedChange?: (v: boolean) => void
@@ -20,12 +20,15 @@ function Switch({
   className,
   size = "default",
   disabled = false,
+  ...accessibilityProps
 }: SwitchProps) {
   const background = checked ? "#1B2A8C" : "#CBD5E1"
   const thumbTransform = checked ? "translateX(-18px)" : "translateX(2px)"
 
   return (
     <button
+      {...accessibilityProps}
+      type="button"
       role="switch"
       aria-checked={checked}
       disabled={disabled}

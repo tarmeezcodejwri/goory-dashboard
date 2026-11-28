@@ -1,4 +1,4 @@
-import { Star, MessageSquare, Trash2 } from 'lucide-react'
+import { Star, MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatDate } from '@/lib/utils'
 import type { Review } from '@/types'
@@ -6,10 +6,13 @@ import type { Review } from '@/types'
 interface ReviewCardProps {
   review: Review
   onReply: () => void
-  onDelete: () => void
+  onModerate: (status: 'approved' | 'rejected') => void
+  busy: boolean
 }
 
-export function ReviewCard({ review, onReply, onDelete }: ReviewCardProps) {
+const reviewStatus = { pending: 'قيد المراجعة', approved: 'معتمد', rejected: 'مرفوض' }
+
+export function ReviewCard({ review, onReply, onModerate, busy }: ReviewCardProps) {
   return (
     <div className="bg-white rounded-xl shadow-sm p-5 flex flex-col gap-3">
       {/* Header */}
@@ -23,6 +26,7 @@ export function ReviewCard({ review, onReply, onDelete }: ReviewCardProps) {
           <p className="text-sm font-medium text-slate-900 truncate">{review.productName}</p>
           <p className="text-xs text-slate-500">{review.customerName}</p>
         </div>
+        <span className="text-xs text-slate-500">{reviewStatus[review.status]}</span>
       </div>
 
       {/* Stars */}
@@ -53,15 +57,15 @@ export function ReviewCard({ review, onReply, onDelete }: ReviewCardProps) {
       {/* Footer */}
       <div className="flex items-center justify-between pt-2 border-t border-slate-100">
         <span className="text-xs text-slate-400">{formatDate(review.createdAt)}</span>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={onReply} className="h-7 text-xs gap-1">
             <MessageSquare className="h-3 w-3" />
             رد
           </Button>
-          <Button variant="ghost" size="sm" onClick={onDelete} className="h-7 text-xs text-red-600 gap-1">
-            <Trash2 className="h-3 w-3" />
-            حذف
-          </Button>
+          {review.status !== 'approved' && <Button variant="outline" size="sm" disabled={busy}
+            onClick={() => onModerate('approved')}>اعتماد</Button>}
+          {review.status !== 'rejected' && <Button variant="ghost" size="sm" disabled={busy}
+            className="text-red-700" onClick={() => onModerate('rejected')}>رفض</Button>}
         </div>
       </div>
     </div>

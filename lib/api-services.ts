@@ -68,8 +68,8 @@ export const ProductService = {
     };
   },
 
-  async getById(id: string): Promise<ApiResponseEnvelope<Product>> {
-    const res = await apiRequest<unknown>(`/products/${id}`);
+  async getById(id: string, signal?: AbortSignal): Promise<ApiResponseEnvelope<Product>> {
+    const res = await apiRequest<unknown>(`/products/${id}`, { signal });
     return { ...res, data: res.data ? mapProduct(res.data) : undefined };
   },
 
@@ -92,6 +92,17 @@ export const ProductService = {
       body: payload instanceof FormData ? payload : JSON.stringify(payload),
     });
     return { ...res, data: res.data ? mapProduct(res.data) : undefined };
+  },
+
+  async saveFromEditor(payload: FormData, id?: string): Promise<Product> {
+    if (id) payload.set('_method', 'PUT');
+    const path = id ? `/products/${id}/editor` : '/products/editor';
+    const response = await apiRequest<unknown>(path, { method: 'POST', body: payload });
+    const product = response.data ? mapProduct(response.data) : undefined;
+    if (!response.success || !product?.id || (id && product.id !== id)) {
+      throw new Error(response.message || 'تعذّر تأكيد حفظ المنتج');
+    }
+    return product;
   },
 
   async delete(id: string): Promise<ApiResponseEnvelope<void>> {
@@ -177,25 +188,33 @@ export const ProductService = {
 export const OrderService = {
   async getAll(params?: {
     status?: string;
+    search?: string;
+    paymentMethod?: string;
+    salesChannel?: string;
     dateFrom?: string;
     dateTo?: string;
+    page?: number;
     perPage?: number;
-  }): Promise<ApiResponseEnvelope<Order[]>> {
+  }, signal?: AbortSignal): Promise<ApiResponseEnvelope<Order[]>> {
     const query = new URLSearchParams();
-    if (params?.status) query.set('status', params.status);
+    if (params?.status) query.set('status', params.status === 'processing' ? 'confirmed' : params.status);
+    if (params?.search) query.set('search', params.search);
+    if (params?.paymentMethod) query.set('payment_method', params.paymentMethod);
+    if (params?.salesChannel) query.set('sales_channel', params.salesChannel);
     if (params?.dateFrom) query.set('date_from', params.dateFrom);
     if (params?.dateTo) query.set('date_to', params.dateTo);
+    if (params?.page) query.set('page', String(params.page));
     if (params?.perPage) query.set('per_page', String(params.perPage));
     const qs = query.toString();
-    const res = await apiRequest<unknown[]>(qs ? `/orders?${qs}` : '/orders');
+    const res = await apiRequest<unknown[]>(qs ? `/orders?${qs}` : '/orders', { signal });
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapOrder) : [],
     };
   },
 
-  async getById(id: string): Promise<ApiResponseEnvelope<Order>> {
-    const res = await apiRequest<unknown>(`/orders/${id}`);
+  async getById(id: string, signal?: AbortSignal): Promise<ApiResponseEnvelope<Order>> {
+    const res = await apiRequest<unknown>(`/orders/${id}`, { signal });
     return { ...res, data: res.data ? mapOrder(res.data) : undefined };
   },
 
@@ -240,9 +259,14 @@ export const OrderService = {
 // 3. CLIENT/CUSTOMER SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const ClientService = {
-  async getAll(perPage?: number): Promise<ApiResponseEnvelope<Customer[]>> {
-    const qs = perPage ? `?per_page=${perPage}` : '';
-    const res = await apiRequest<unknown[]>(`/clients${qs}`);
+  async getAll(params?: { page?: number; perPage?: number; search?: string } | number, signal?: AbortSignal): Promise<ApiResponseEnvelope<Customer[]>> {
+    const options = typeof params === 'number' ? { perPage: params } : params;
+    const query = new URLSearchParams();
+    if (options?.search) query.set('search', options.search);
+    if (options?.page) query.set('page', String(options.page));
+    if (options?.perPage) query.set('per_page', String(options.perPage));
+    const qs = query.toString();
+    const res = await apiRequest<unknown[]>(qs ? `/clients?${qs}` : '/clients', { signal });
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapCustomer) : [],
@@ -308,9 +332,22 @@ export const ClientService = {
 // ─────────────────────────────────────────────────────────────────────────────
 // 4. COUPON SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
+function couponPayload(payload: Partial<Coupon>) {
+  return {
+    code: payload.code,
+    type: payload.discountType === 'fixed' ? 'amount' : payload.discountType,
+    value: payload.discountValue,
+    minOrderAmount: payload.minOrderValue,
+    usageLimit: payload.usageLimit,
+    isActive: payload.status === undefined ? undefined : payload.status === 'active',
+    startDate: payload.validFrom instanceof Date ? payload.validFrom.toISOString().slice(0, 10) : payload.validFrom,
+    expireAt: payload.validUntil instanceof Date ? payload.validUntil.toISOString() : payload.validUntil,
+  };
+}
+
 export const CouponService = {
-  async getAll(): Promise<ApiResponseEnvelope<Coupon[]>> {
-    const res = await apiRequest<unknown[]>('/discount-codes');
+  async getAll(page = 1, signal?: AbortSignal): Promise<ApiResponseEnvelope<Coupon[]>> {
+    const res = await apiRequest<unknown[]>(`/discount-codes?page=${page}&per_page=10`, { signal });
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapCoupon) : [],
@@ -318,37 +355,17 @@ export const CouponService = {
   },
 
   async create(payload: Partial<Coupon>): Promise<ApiResponseEnvelope<Coupon>> {
-    const apiPayload = {
-      code: payload.code,
-      type: payload.discountType === 'fixed' ? 'amount' : 'percentage',
-      value: payload.discountValue,
-      minOrderAmount: payload.minOrderValue,
-      usageLimit: payload.usageLimit,
-      isActive: payload.status !== 'inactive',
-      startDate: payload.validFrom ? (payload.validFrom instanceof Date ? payload.validFrom.toISOString().split('T')[0] : String(payload.validFrom)) : undefined,
-      expireAt: payload.validUntil ? (payload.validUntil instanceof Date ? payload.validUntil.toISOString().split('T')[0] : String(payload.validUntil)) : undefined,
-    };
     const res = await apiRequest<unknown>('/discount-codes', {
       method: 'POST',
-      body: JSON.stringify(apiPayload),
+      body: JSON.stringify(couponPayload(payload)),
     });
     return { ...res, data: res.data ? mapCoupon(res.data) : undefined };
   },
 
   async update(id: string, payload: Partial<Coupon>): Promise<ApiResponseEnvelope<Coupon>> {
-    const apiPayload = {
-      code: payload.code,
-      type: payload.discountType === 'fixed' ? 'amount' : 'percentage',
-      value: payload.discountValue,
-      minOrderAmount: payload.minOrderValue,
-      usageLimit: payload.usageLimit,
-      isActive: payload.status !== 'inactive',
-      startDate: payload.validFrom ? (payload.validFrom instanceof Date ? payload.validFrom.toISOString().split('T')[0] : String(payload.validFrom)) : undefined,
-      expireAt: payload.validUntil ? (payload.validUntil instanceof Date ? payload.validUntil.toISOString().split('T')[0] : String(payload.validUntil)) : undefined,
-    };
     const res = await apiRequest<unknown>(`/discount-codes/${id}`, {
       method: 'PUT',
-      body: JSON.stringify(apiPayload),
+      body: JSON.stringify(couponPayload(payload)),
     });
     return { ...res, data: res.data ? mapCoupon(res.data) : undefined };
   },
@@ -364,13 +381,15 @@ export const CouponService = {
 export const ReviewService = {
   async getAll(params?: {
     status?: 'pending' | 'approved' | 'rejected';
+    page?: number;
     perPage?: number;
-  }): Promise<ApiResponseEnvelope<Review[]>> {
+  }, signal?: AbortSignal): Promise<ApiResponseEnvelope<Review[]>> {
     const query = new URLSearchParams();
     if (params?.status) query.set('status', params.status);
+    if (params?.page) query.set('page', String(params.page));
     if (params?.perPage) query.set('per_page', String(params.perPage));
     const qs = query.toString();
-    const res = await apiRequest<unknown[]>(qs ? `/reviews?${qs}` : '/reviews');
+    const res = await apiRequest<unknown[]>(qs ? `/reviews?${qs}` : '/reviews', { signal });
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapReview) : [],
@@ -402,16 +421,6 @@ export const ReviewService = {
     });
   },
 
-  /**
-   * ❌ DELETE /reviews/{id} does NOT exist on backend.
-   * Backend only supports: index, show, update (no destroy).
-   * This throws a clear error so the UI can handle gracefully.
-   */
-  async delete(_reviewId: string): Promise<ApiResponseEnvelope<void>> {
-    throw new Error(
-      'حذف التقييمات غير مدعوم في الخادم حالياً. يمكنك رفض التقييم بدلاً من حذفه.'
-    );
-  },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -771,30 +780,36 @@ export const BannerService = {
 // ─────────────────────────────────────────────────────────────────────────────
 // 11. PAGE SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
+type PageWrite = Pick<PageContent, 'titleAr' | 'titleEn' | 'contentAr' | 'contentEn' | 'slug' | 'sortOrder' | 'visible'>;
+
+function pagePayload({ titleAr, titleEn, contentAr, contentEn, slug, sortOrder, visible }: Partial<PageWrite>) {
+  return { titleAr, titleEn, contentAr, contentEn, slug, sortOrder, isActive: visible };
+}
+
 export const PageService = {
-  async getAll(): Promise<ApiResponseEnvelope<PageContent[]>> {
-    const res = await apiRequest<unknown[]>('/pages');
+  async getAll(signal?: AbortSignal): Promise<ApiResponseEnvelope<PageContent[]>> {
+    const res = await apiRequest<unknown[]>('/pages', { signal });
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapPage) : [],
     };
   },
 
-  async create(payload: Partial<PageContent>): Promise<ApiResponseEnvelope<PageContent>> {
+  async create(payload: PageWrite): Promise<ApiResponseEnvelope<PageContent>> {
     const res = await apiRequest<unknown>('/pages', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(pagePayload(payload)),
     });
     return { ...res, data: res.data ? mapPage(res.data) : undefined };
   },
 
   async update(
     id: string,
-    payload: Partial<PageContent>
+    payload: Partial<PageWrite>
   ): Promise<ApiResponseEnvelope<PageContent>> {
     const res = await apiRequest<unknown>(`/pages/${id}`, {
       method: 'PUT',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(pagePayload(payload)),
     });
     return { ...res, data: res.data ? mapPage(res.data) : undefined };
   },
@@ -809,26 +824,39 @@ export const PageService = {
 // ─────────────────────────────────────────────────────────────────────────────
 // 12. SIDEBAR SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
+export interface SidebarItem {
+  id: number;
+  titleAr: string;
+  titleEn: string;
+  icon: string | null;
+  link: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  parentId: number | null;
+}
+
+type SidebarUpdate = Partial<Pick<SidebarItem, 'titleAr' | 'titleEn' | 'icon' | 'link' | 'isActive'>>;
+
 export const SidebarService = {
-  async getAll(): Promise<ApiResponseEnvelope<any[]>> {
-    return apiRequest<any[]>('/sidebar-items');
+  async getAll(signal?: AbortSignal): Promise<ApiResponseEnvelope<SidebarItem[]>> {
+    return apiRequest<SidebarItem[]>('/sidebar-items', { signal });
   },
 
-  async create(payload: any): Promise<ApiResponseEnvelope<any>> {
-    return apiRequest<any>('/sidebar-items', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async update(id: string, payload: any): Promise<ApiResponseEnvelope<any>> {
-    return apiRequest<any>(`/sidebar-items/${id}`, {
+  async update(id: number, payload: SidebarUpdate): Promise<ApiResponseEnvelope<SidebarItem>> {
+    return apiRequest<SidebarItem>(`/sidebar-items/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
   },
 
-  async delete(id: string): Promise<ApiResponseEnvelope<void>> {
+  async reorder(ids: number[]): Promise<ApiResponseEnvelope<SidebarItem[]>> {
+    return apiRequest<SidebarItem[]>('/sidebar-items/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ ids }),
+    });
+  },
+
+  async delete(id: number): Promise<ApiResponseEnvelope<void>> {
     return apiRequest<void>(`/sidebar-items/${id}`, {
       method: 'DELETE',
     });
@@ -873,8 +901,8 @@ export const TermService = {
 // 14. DASHBOARD SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const DashboardService = {
-  async getStats(): Promise<ApiResponseEnvelope<DashboardStats>> {
-    const res = await apiRequest<unknown>('/dashboard');
+  async getStats(signal?: AbortSignal): Promise<ApiResponseEnvelope<DashboardStats>> {
+    const res = await apiRequest<unknown>('/dashboard', { signal });
     return {
       ...res,
       data: res.data ? mapDashboardStats(res.data) : undefined,

@@ -183,6 +183,7 @@ export default function ProductsPage() {
       toast.error('خطأ أثناء تحميل الفئات', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
     }
   }, [toast])
+
   const fetchBrands = useCallback(async () => {
     try {
       const res = await BrandService.getAll()
@@ -640,13 +641,14 @@ export default function ProductsPage() {
             )}
           </div>
 
-          <ProductModal
+          {productModalOpen && <ProductModal
+            key={selectedProduct?.id ?? 'new'}
             open={productModalOpen}
             onOpenChange={(open: boolean) => { setProductModalOpen(open); if (!open) setSelectedProduct(null) }}
             initialData={selectedProduct ?? undefined}
             onSave={fetchProducts}
             externalCategories={categories.map((c) => ({ id: c.id, name: c.name }))}
-          />
+          />}
           <ProductDetailsModal
             open={detailsModalOpen}
             onOpenChange={(open: boolean) => { setDetailsModalOpen(open); if (!open) setSelectedProduct(null) }}

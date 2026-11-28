@@ -219,7 +219,7 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
             >
               <div className="flex items-center justify-between">
                 <span className="text-[20px] font-bold" style={{ color: '#111827' }}>
-                  {formatCurrency(customer.totalSpent)} ر.س
+                  {customer.walletBalance == null ? 'غير متاح' : formatCurrency(customer.walletBalance)}
                 </span>
                 <h3 className="text-[14px] font-bold" style={{ color: '#111827' }}>
                   رصيد المحفظة
