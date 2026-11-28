@@ -2,7 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect, type DragEvent } from 'react'
 import { type ColumnDef } from '@tanstack/react-table'
-import { Plus, Upload, Download, Folder, GripVertical, Smartphone, FileText, ChevronLeft, ChevronRight, MoreVertical, Loader2 } from 'lucide-react'
+import { Plus, Upload, Download, Folder, Tag, GripVertical, Smartphone, FileText, ChevronLeft, ChevronRight, MoreVertical, Loader2 } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { PageHeader } from '@/components/layout/page-header'
 import { DataTable } from '@/components/tables/data-table'
@@ -15,10 +15,12 @@ import { ProductModal } from '@/components/modals/product-modal'
 import { ProductDetailsModal } from '@/components/modals/product-details-modal'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
 import { CategoryModal } from '@/components/modals/category-modal'
+import { BrandModal } from '@/components/modals/brand-modal'
 import { formatCurrency } from '@/lib/utils'
-import { ProductService, CategoryService } from '@/lib/api-services'
+import { ProductService, CategoryService, BrandService } from '@/lib/api-services'
+import { ApiError } from '@/lib/api-client'
 import { useToast } from '@/hooks/use-toast'
-import type { Product } from '@/types'
+import type { Product, Brand } from '@/types'
 
 // ============ Types ============
 interface Category {
@@ -136,6 +138,10 @@ export default function ProductsPage() {
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
   const [categoryModalOpen, setCategoryModalOpen] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState<any>(null)
+  const [brands, setBrands] = useState<Brand[]>([])
+  const [brandModalOpen, setBrandModalOpen] = useState(false)
+  const [selectedBrand, setSelectedBrand] = useState<Brand | null>(null)
+  const [brandToDelete, setBrandToDelete] = useState<Brand | null>(null)
   const [isImporting, setIsImporting] = useState(false)
   const importFileRef = useRef<HTMLInputElement>(null)
 
@@ -177,6 +183,15 @@ export default function ProductsPage() {
       toast.error('خطأ أثناء تحميل الفئات', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
     }
   }, [toast])
+  const fetchBrands = useCallback(async () => {
+    try {
+      const res = await BrandService.getAll()
+      setBrands(res.success && res.data ? res.data : [])
+    } catch (err) {
+      setBrands([])
+      toast.error('خطأ أثناء تحميل العلامات التجارية', (err instanceof Error && err.message) || 'يرجى التحقق من اتصالك بالإنترنت')
+    }
+  }, [toast])
 
 
   const handleImport = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -187,7 +202,26 @@ export default function ProductsPage() {
 
     setIsImporting(true)
     try {
-      const res = await ProductService.importProducts(file)
+      let res: Awaited<ReturnType<typeof ProductService.importProducts>>
+      try {
+        res = await ProductService.importProducts(file)
+      } catch (err) {
+        // The generic importer rejects Salla exports (422) and points to the old-store importer.
+        if (!(err instanceof ApiError && err.status === 422 && err.message.includes('old-store'))) throw err
+        const oldStore = await ProductService.importOldStore(file)
+        if (!oldStore.success || !oldStore.data) {
+          toast.error('فشل الاستيراد', oldStore.message || 'حدث خطأ أثناء معالجة ملف سلة')
+          return
+        }
+        const { products: p, categories: c, brands: b, options: o } = oldStore.data
+        toast.success(
+          `تم استيراد ملف سلة: ${p.created} منتج جديد، ${p.skipped} متجاهل، ${p.errors} خطأ — ${c.created} فئة، ${b.created} علامة تجارية، ${o.created} خيار`
+        )
+        fetchProducts()
+        fetchCategories()
+        fetchBrands()
+        return
+      }
       if (res.success && res.data) {
         const { created, updated, errors, skipped_rows } = res.data
         toast.success(
@@ -202,12 +236,13 @@ export default function ProductsPage() {
     } finally {
       setIsImporting(false)
     }
-  }, [toast, fetchProducts])
+  }, [toast, fetchProducts, fetchCategories, fetchBrands])
 
   useEffect(() => {
     fetchProducts()
     fetchCategories()
-  }, [fetchProducts, fetchCategories])
+    fetchBrands()
+  }, [fetchProducts, fetchCategories, fetchBrands])
 
   const filteredProducts = products.filter((product) => {
     const matchesSearch = !search || product.name.includes(search)
@@ -541,6 +576,70 @@ export default function ProductsPage() {
             </div>
           </div>
 
+          {/* ===== BRAND MANAGEMENT SECTION ===== */}
+          <div className="mt-4 sm:mt-6 px-0">
+            <div className="mb-4 flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <Tag className="h-5 w-5" style={{ color: '#1B2A8C' }} />
+                <h2 className="text-[14px] sm:text-[16px] font-medium" style={{ color: '#000000' }}>
+                  إدارة العلامات التجارية
+                </h2>
+                <span className="text-[12px]" style={{ color: '#6A7282' }}>
+                  ({brands.length})
+                </span>
+              </div>
+              <Button
+                onClick={() => {
+                  setSelectedBrand(null)
+                  setBrandModalOpen(true)
+                }}
+                className="bg-[#1B2A8C] hover:bg-[#16237a] text-white text-[11px] h-7 px-3"
+              >
+                <Plus className="w-3.5 h-3.5 ms-1" />
+                إضافة علامة تجارية
+              </Button>
+            </div>
+
+            {brands.length === 0 ? (
+              <p className="rounded-xl border border-dashed px-4 py-6 text-center text-[13px]" style={{ borderColor: '#E2E4E9', color: '#6A7282' }}>
+                لا توجد علامات تجارية بعد. أضف علامة تجارية لتتمكن من إضافة المنتجات.
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {brands.map((brand) => (
+                  <div
+                    key={brand.id}
+                    className="flex items-center justify-between rounded-xl border px-4 py-3"
+                    style={{ backgroundColor: '#FFFFFF', borderColor: '#E2E4E9' }}
+                  >
+                    <span className="text-[14px] font-medium truncate" style={{ color: '#000000' }}>
+                      {brand.name}
+                    </span>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        onClick={() => {
+                          setSelectedBrand(brand)
+                          setBrandModalOpen(true)
+                        }}
+                        className="rounded-lg border px-3 py-1.5 text-[11px]"
+                        style={{ borderColor: '#1B2A8C', color: '#1B2A8C', backgroundColor: '#FFFFFF' }}
+                      >
+                        تعديل
+                      </button>
+                      <button
+                        onClick={() => setBrandToDelete(brand)}
+                        className="rounded-lg border px-3 py-1.5 text-[11px]"
+                        style={{ borderColor: '#EF4444', color: '#EF4444', backgroundColor: '#FFFFFF' }}
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <ProductModal
             open={productModalOpen}
             onOpenChange={(open: boolean) => { setProductModalOpen(open); if (!open) setSelectedProduct(null) }}
@@ -580,6 +679,34 @@ export default function ProductsPage() {
             }}
             initialData={selectedCategory ?? undefined}
             onSave={fetchCategories}
+          />
+          {brandModalOpen && <BrandModal
+            key={selectedBrand?.id ?? 'new'}
+            open={brandModalOpen}
+            onOpenChange={(open: boolean) => {
+              setBrandModalOpen(open)
+              if (!open) setSelectedBrand(null)
+            }}
+            initialData={selectedBrand ?? undefined}
+            onSave={fetchBrands}
+          />}
+          <DeleteConfirmModal
+            open={brandToDelete !== null}
+            onOpenChange={(open: boolean) => { if (!open) setBrandToDelete(null) }}
+            title="تأكيد حذف العلامة التجارية"
+            itemName={brandToDelete?.name ?? ''}
+            onConfirm={async () => {
+              if (brandToDelete) {
+                try {
+                  await BrandService.delete(brandToDelete.id)
+                  toast.success('تم حذف العلامة التجارية بنجاح')
+                  fetchBrands()
+                } catch {
+                  toast.error('تعذّر حذف العلامة التجارية', 'قد تكون مرتبطة بمنتجات. انقل المنتجات لعلامة أخرى أولاً.')
+                }
+              }
+              setBrandToDelete(null)
+            }}
           />
         </div>
     </DashboardShell>

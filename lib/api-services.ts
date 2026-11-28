@@ -28,12 +28,40 @@ import type {
   Brand
 } from '@/types';
 
+/**
+ * Fetch every page of a paginated admin collection (the API caps per_page at 100).
+ * Returns the first page's envelope with `data` holding the rows of all pages.
+ */
+async function fetchAllPages(path: string): Promise<ApiResponseEnvelope<unknown[]>> {
+  const separator = path.includes('?') ? '&' : '?';
+  const first = await apiRequest<unknown[]>(`${path}${separator}page=1`);
+  const rows = Array.isArray(first.data) ? [...first.data] : [];
+  const lastPage = first.meta?.lastPage ?? 1;
+
+  for (let page = 2; page <= lastPage; page++) {
+    const next = await apiRequest<unknown[]>(`${path}${separator}page=${page}`);
+    if (Array.isArray(next.data)) rows.push(...next.data);
+  }
+
+  return { ...first, data: rows };
+}
+
+export interface OldStoreImportReport {
+  brands: { created: number; skipped: number };
+  categories: { created: number; skipped: number };
+  products: { created: number; skipped: number; errors: number };
+  options: { created: number; skipped: number; errors: number };
+  parse: { skippedRows: number; errorRows: number };
+  errorDetails: unknown[];
+  skippedDetails: unknown[];
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. PRODUCT SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const ProductService = {
   async getAll(): Promise<ApiResponseEnvelope<Product[]>> {
-    const res = await apiRequest<unknown[]>('/products?per_page=100');
+    const res = await fetchAllPages('/products?per_page=100');
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapProduct) : [],
@@ -85,6 +113,16 @@ export const ProductService = {
     const form = new FormData();
     form.append('file', file);
     return apiRequest(`/products/import`, { method: 'POST', body: form });
+  },
+
+  /**
+   * Import a Salla (old store) products export.
+   * POST /import/old-store — creates missing brands, categories, products and options.
+   */
+  async importOldStore(file: File): Promise<ApiResponseEnvelope<OldStoreImportReport>> {
+    const form = new FormData();
+    form.append('file', file);
+    return apiRequest(`/import/old-store`, { method: 'POST', body: form });
   },
 
   // ── Sub-entity: Badges ──────────────────────────────────────────────────────
@@ -381,7 +419,7 @@ export const ReviewService = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const CategoryService = {
   async getAll(): Promise<ApiResponseEnvelope<Category[]>> {
-    const res = await apiRequest<unknown[]>('/categories?per_page=100');
+    const res = await fetchAllPages('/categories?per_page=100');
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapCategory) : [],
@@ -452,7 +490,7 @@ export const CategoryService = {
 // ─────────────────────────────────────────────────────────────────────────────
 export const BrandService = {
   async getAll(): Promise<ApiResponseEnvelope<Brand[]>> {
-    const res = await apiRequest<unknown[]>('/brands');
+    const res = await fetchAllPages('/brands?per_page=100');
     return {
       ...res,
       data: Array.isArray(res.data) ? res.data.map(mapBrand) : [],
