@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { SettingsService } from '@/lib/api-services'
 import { ApiError } from '@/lib/api-client'
+import { ShippingSettings } from './shipping-settings'
 
 // Sub-section loading/error state
 type LoadState = 'idle' | 'loading' | 'error' | 'success'
@@ -317,7 +318,7 @@ export default function SystemSettingsPage() {
         <PageHeader
           title="إعدادات النظام"
           breadcrumb="الرئيسية / الإعدادات / النظام"
-          description="إدارة إعدادات المتجر والضريبة والمحفظة وتكامل OTO والتحويل البنكي"
+          description="إدارة إعدادات المتجر والضريبة والمحفظة والشحن والتحويل البنكي"
         />
 
         {/* ── Wallet ─────────────────────────────────────────────────────────── */}
@@ -566,6 +567,8 @@ export default function SystemSettingsPage() {
           )}
         </div>
 
+        <ShippingSettings />
+
         {/* ── OTO ────────────────────────────────────────────────────────────── */}
         <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
@@ -748,10 +751,10 @@ export default function SystemSettingsPage() {
           <Info className="mt-0.5 size-5 shrink-0 text-blue-600" aria-hidden="true" />
           <div className="space-y-1">
             <p className="text-sm font-semibold text-blue-950">
-              إدارة طرق الدفع ومناطق الشحن
+              طرق الدفع في المتجر
             </p>
             <p className="text-xs leading-relaxed text-blue-900">
-              يعرض المتجر طرق الدفع المفعّلة في الخادم عند إتمام الطلب. تعديل طرق الدفع ومناطق الشحن من هذه اللوحة غير متاح حاليًا، ويمكن إدارة بيانات التحويل البنكي وتكامل الشحن OTO من الأقسام أعلاه.
+              يعرض المتجر طرق الدفع المفعّلة في الخادم عند إتمام الطلب. بيانات حساب التحويل البنكي تُدار من القسم المخصص لها أعلاه.
             </p>
           </div>
         </div>
