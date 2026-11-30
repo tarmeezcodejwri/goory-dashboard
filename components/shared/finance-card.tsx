@@ -7,6 +7,7 @@ interface FinanceCardProps {
   value: number | null
   type: 'revenue' | 'expenses' | 'profit'
   subtitle?: string
+  loading?: boolean
 }
 
 const typeConfig = {
@@ -15,7 +16,7 @@ const typeConfig = {
   profit: { bg: 'bg-emerald-600', icon: DollarSign },
 }
 
-export function FinanceCard({ title, value, type, subtitle }: FinanceCardProps) {
+export function FinanceCard({ title, value, type, subtitle, loading = false }: FinanceCardProps) {
   const config = typeConfig[type]
   const Icon = config.icon
 
@@ -24,7 +25,11 @@ export function FinanceCard({ title, value, type, subtitle }: FinanceCardProps) 
       <div className="flex justify-between items-start">
         <div>
           <p className="text-white/70 text-sm mb-1">{title}</p>
-          <p className="text-3xl font-bold tabular-nums">{value === null ? 'غير متاح' : <CurrencyAmount value={value} />}</p>
+          {loading ? (
+            <p role="status" className="text-sm">جارٍ تحميل المبلغ…</p>
+          ) : (
+            <p className="text-3xl font-bold tabular-nums">{value === null ? 'غير متاح' : <CurrencyAmount value={value} />}</p>
+          )}
         </div>
         <Icon className="w-10 h-10 text-white/50" />
       </div>

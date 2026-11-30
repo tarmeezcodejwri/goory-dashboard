@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { CurrencyAmount } from '@/components/shared/currency-amount'
 import { apiRequest } from '@/lib/api-client'
 import { formatNumber } from '@/lib/utils'
+import type { OrderPaymentSummary } from '@/types'
 
 type SalesRow = { id: number; title: string; orderCount: number; revenue: number }
 type ReportDates = { from: string; to: string }
@@ -20,6 +21,7 @@ interface OrderReport {
   from: string | null
   to: string | null
   orders: { total: number; paid: number; pending: number; cancelled: number; refunded: number }
+  payments?: OrderPaymentSummary
   clients: { activeCount: number }
   inventory: { totalQuantity: number }
   salesBreakdown: {
@@ -36,6 +38,12 @@ const orderMetrics = [
   { key: 'refunded', title: 'مستردة بالكامل', icon: RotateCcw },
 ] as const
 
+const paymentMetrics = [
+  { key: 'paidOrderValue', title: 'قيمة الطلبات المدفوعة' },
+  { key: 'gatewayRefundsOnPaidOrders', title: 'الاسترداد المسجّل على الطلبات المدفوعة' },
+  { key: 'netPaidOrderValue', title: 'صافي قيمة الطلبات المدفوعة' },
+] as const
+
 const reportSections = ['بنود الطلبات حسب المنتج', 'بنود الطلبات حسب التصنيف'] as const
 const breakdownHeadings = ['الاسم', 'عدد الطلبات', 'قيمة البنود (ر.س)']
 const emptyDates: ReportDates = { from: '', to: '' }
@@ -48,10 +56,12 @@ function csvCell(value: string | number): string {
 }
 
 function downloadReport(report: OrderReport, products: SalesRow[], categories: SalesRow[]) {
+  const payments = report.payments
   const rows = [
     ['تاريخ البداية', report.from ?? ''],
     ['تاريخ النهاية', report.to ?? ''],
     ...orderMetrics.map(({ title, key }) => [title, report.orders[key]]),
+    ...(payments ? paymentMetrics.map(({ title, key }) => [`${title} (ر.س)`, payments[key]]) : []),
     ['العملاء النشطون حاليًا', report.clients.activeCount],
     ['وحدات المخزون الحالية', report.inventory.totalQuantity],
     [],
@@ -129,6 +139,7 @@ function ReportsContent() {
   }
 
   const report = result === 'failed' ? null : result
+  const payments = report?.payments
   const products = report?.salesBreakdown.byProduct.map(({ productId, productName, ...row }) => ({
     id: productId, title: productName.ar || productName.en || '—', ...row,
   })).sort((a, b) => b.orderCount - a.orderCount || a.id - b.id) ?? []
@@ -178,6 +189,19 @@ function ReportsContent() {
                 <StatCard key={key} title={title} value={formatNumber(report.orders[key])} icon={icon} />
               ))}
             </div>
+            {payments ? (
+              <section aria-labelledby="report-payment-summary" className="space-y-3">
+                <h2 id="report-payment-summary" className="text-base font-semibold">ملخص الطلبات المدفوعة</h2>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {paymentMetrics.map(({ key, title }) => (
+                    <StatCard key={key} title={title} value={<CurrencyAmount value={payments[key]} />} />
+                  ))}
+                </div>
+                <p className="text-sm text-slate-600">تشمل القيمة رصيد المحفظة المستخدم في الطلبات المدفوعة. وتُستبعد الطلبات المستردة بالكامل.</p>
+              </section>
+            ) : (
+              <p className="text-sm text-slate-600">ملخص الطلبات المدفوعة غير متاح حاليًا.</p>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <StatCard title="العملاء النشطون حاليًا" value={formatNumber(report.clients.activeCount)} icon={Users} />
               <StatCard title="وحدات المخزون الحالية" value={formatNumber(report.inventory.totalQuantity)} icon={Package} />
