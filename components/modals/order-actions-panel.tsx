@@ -10,7 +10,7 @@ import { ApiError } from '@/lib/api-client'
 import { formatDate } from '@/lib/utils'
 import { useToast } from '@/hooks/use-toast'
 import { useAuthStore } from '@/store/auth-store'
-import type { Order, PaymentStatus } from '@/types'
+import type { Order, OrderPaymentRefund, PaymentRefundStatus, PaymentStatus } from '@/types'
 
 /**
  * Staff actions on order details: manual payment status, bank-transfer review,
@@ -118,7 +118,8 @@ function useServerAction(onChanged: () => void) {
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
 
-  const run = async (action: () => Promise<{ success: boolean; message?: string }>, done: string) => {
+  /** reloadOnError: the failed action may still have left a record to show (e.g. a refund attempt). */
+  const run = async (action: () => Promise<{ success: boolean; message?: string }>, done: string, reloadOnError = false) => {
     setBusy(true)
     try {
       const response = await action()
@@ -127,6 +128,7 @@ function useServerAction(onChanged: () => void) {
       onChanged()
     } catch (error) {
       toast.error('تعذّر تنفيذ العملية', errorMessage(error))
+      if (reloadOnError) onChanged()
     } finally {
       setBusy(false)
     }
@@ -299,14 +301,31 @@ function ManualPayment({ order, onChanged }: OrderActionsPanelProps) {
   )
 }
 
+const REFUND_STATUS_LABELS: Record<PaymentRefundStatus, string> = {
+  pending: 'بانتظار رد البوابة',
+  succeeded: 'تم',
+  failed: 'لم يتم',
+  unknown: 'النتيجة غير معروفة',
+}
+const REFUND_STATUS_COLORS: Record<PaymentRefundStatus, string> = {
+  pending: '#B45309',
+  succeeded: '#047857',
+  failed: '#6A7282',
+  unknown: '#B91C1C',
+}
+
 function GatewayRefund({ order, onChanged }: OrderActionsPanelProps) {
   const { busy, run } = useServerAction(onChanged)
   const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
   const refunded = order.gatewayRefundAmount ?? 0
   const refundable = Math.max(0, Math.round((order.total - refunded) * 100) / 100)
+  const attempts = order.paymentRefunds ?? []
+  // Mirrors the API: a pending/unknown attempt blocks any new refund until resolved.
+  const openAttempt = attempts.find((attempt) => attempt.status === 'pending' || attempt.status === 'unknown')
   // EdfaPay accepts a single refund (full or partial) per payment.
   const edfaPayUsed = order.paymentGateway === 'edfapay' && refunded > 0
-  const eligible = order.paymentStatus === 'paid' && refundable > 0 && !edfaPayUsed
+  const eligible = order.paymentStatus === 'paid' && refundable > 0 && !edfaPayUsed && !openAttempt
   const parsed = amount.trim() === '' ? undefined : Number(amount)
   const invalid = parsed !== undefined && (!Number.isFinite(parsed) || parsed <= 0 || parsed > refundable)
 
@@ -315,7 +334,9 @@ function GatewayRefund({ order, onChanged }: OrderActionsPanelProps) {
       <p className="text-[12px] text-right flex items-center gap-1 justify-end" style={{ color: '#374151' }}>
         تم استرداده: <CurrencyAmount value={refunded} />
       </p>
-      {!eligible ? (
+      {openAttempt && <ResolveRefundAttempt order={order} attempt={openAttempt} onChanged={onChanged} />}
+      {attempts.length > 0 && <RefundAttempts attempts={attempts} />}
+      {openAttempt ? null : !eligible ? (
         <p className="text-[11px] text-right" style={{ color: '#6A7282' }}>
           {edfaPayUsed
             ? 'تسمح EdfaPay باسترداد واحد فقط لكل عملية دفع.'
@@ -335,6 +356,7 @@ function GatewayRefund({ order, onChanged }: OrderActionsPanelProps) {
             className="text-[12px] h-8"
             style={{ border: '1px solid #E2E4E9', borderRadius: '6px', direction: 'rtl' }}
           />
+          <ReasonInput value={reason} onChange={setReason} label="سبب الاسترداد" placeholder="سبب الاسترداد (اختياري)" />
           <Button
             className="w-full h-[34px] text-[12px]"
             style={{ backgroundColor: '#EF4444', color: '#FFFFFF', borderRadius: '8px' }}
@@ -342,7 +364,8 @@ function GatewayRefund({ order, onChanged }: OrderActionsPanelProps) {
             onClick={() => {
               const shown = (parsed ?? refundable).toFixed(2)
               if (!window.confirm(`استرداد ${shown} ر.س إلى وسيلة دفع العميل عبر ${order.paymentGateway}؟ لا يمكن التراجع عن هذه العملية.`)) return
-              run(() => OrderService.refund(order.id, parsed), 'تم تنفيذ الاسترداد')
+              // Reload on failure too: a refused or unanswered call still leaves an attempt to show.
+              run(() => OrderService.refund(order.id, parsed, reason.trim() || undefined), 'تم تنفيذ الاسترداد', true)
             }}
           >
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -351,6 +374,81 @@ function GatewayRefund({ order, onChanged }: OrderActionsPanelProps) {
         </>
       )}
     </Card>
+  )
+}
+
+function RefundAttempts({ attempts }: { attempts: OrderPaymentRefund[] }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-[12px] font-medium text-right" style={{ color: '#111827' }}>محاولات الاسترداد</p>
+      <ul className="space-y-1.5">
+        {[...attempts].reverse().map((attempt) => (
+          <li key={attempt.id} className="text-right text-[12px] space-y-0.5" style={{ borderTop: '1px solid #F3F4F6', paddingTop: 6 }}>
+            <p className="flex items-center gap-2 justify-end">
+              <span className="font-medium" style={{ color: REFUND_STATUS_COLORS[attempt.status] }}>{REFUND_STATUS_LABELS[attempt.status]}</span>
+              <CurrencyAmount value={attempt.amount} className="font-bold" />
+            </p>
+            {attempt.reason && <p style={{ color: '#374151' }}>السبب: {attempt.reason}</p>}
+            {attempt.failureMessage && <p style={{ color: '#6A7282' }}>رد البوابة / ملاحظة: <bdi>{attempt.failureMessage}</bdi></p>}
+            <p style={{ color: '#9CA3AF' }}>
+              {formatDate(attempt.createdAt)}
+              {attempt.resolvedAt && ` — حُسمت يدوياً ${formatDate(attempt.resolvedAt)}`}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/**
+ * An attempt the gateway never answered (or whose result was never recorded).
+ * Finance checks the gateway dashboard and records what it shows; only then can
+ * a new refund be sent, so the customer is never refunded twice.
+ */
+function ResolveRefundAttempt({ order, attempt, onChanged }: OrderActionsPanelProps & { attempt: OrderPaymentRefund }) {
+  const { busy, run } = useServerAction(onChanged)
+  const [note, setNote] = useState('')
+  const trimmed = note.trim()
+
+  const resolve = (outcome: 'succeeded' | 'failed') => {
+    const question = outcome === 'succeeded'
+      ? 'تأكيد أن البوابة نفّذت هذا الاسترداد؟ سيُسجَّل المبلغ كمسترد.'
+      : 'تأكيد أن البوابة لم تنفّذ هذا الاسترداد؟ سيصبح من الممكن إرسال استرداد جديد.'
+    if (!window.confirm(question)) return
+    run(() => OrderService.resolveRefund(order.id, attempt.id, outcome, trimmed), 'تم تسجيل نتيجة الاسترداد')
+  }
+
+  return (
+    <div role="alert" className="rounded-lg p-3 text-[12px] text-right space-y-2" style={{ border: '1px solid #FCA5A5', backgroundColor: '#FEF2F2', color: '#991B1B' }}>
+      <p className="font-bold flex items-center gap-1 justify-end">
+        محاولة استرداد بمبلغ <CurrencyAmount value={attempt.amount} /> بلا نتيجة مؤكدة
+      </p>
+      <p>
+        راجع العملية في لوحة {order.paymentGateway} وسجّل ما تظهره. لا يمكن إرسال استرداد جديد لهذا الطلب قبل حسمها.
+      </p>
+      <ReasonInput value={note} onChange={setNote} label="ملاحظة الحسم" placeholder="مثال: ظاهر في لوحة البوابة برقم مرجعي ..." />
+      <div className="flex gap-2">
+        <Button
+          className="flex-1 h-[32px] text-[12px]"
+          style={{ backgroundColor: '#10B981', color: '#FFFFFF', borderRadius: '8px' }}
+          disabled={busy || !trimmed}
+          onClick={() => resolve('succeeded')}
+        >
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+          نُفّذ لدى البوابة
+        </Button>
+        <Button
+          variant="outline"
+          className="flex-1 h-[32px] text-[12px]"
+          style={{ borderColor: '#6A7282', color: '#374151', borderRadius: '8px' }}
+          disabled={busy || !trimmed}
+          onClick={() => resolve('failed')}
+        >
+          لم يُنفّذ
+        </Button>
+      </div>
+    </div>
   )
 }
 

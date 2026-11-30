@@ -133,6 +133,24 @@ export interface Order {
   events?: OrderEvent[]
   /** Bank-transfer receipts the customer uploaded, newest first (order details only) */
   paymentProofs?: OrderPaymentProof[]
+  /** Gateway refund attempts, oldest first (order details, admin only) */
+  paymentRefunds?: OrderPaymentRefund[]
+}
+
+/**
+ * pending: sent, no answer recorded yet; unknown: the gateway gave no usable
+ * answer. Both block a new refund until finance resolves them.
+ */
+export type PaymentRefundStatus = 'pending' | 'succeeded' | 'failed' | 'unknown'
+
+export interface OrderPaymentRefund {
+  id: string
+  amount: number
+  status: PaymentRefundStatus
+  reason?: string
+  failureMessage?: string
+  resolvedAt?: Date
+  createdAt: Date
 }
 
 export interface OrderPaymentProof {

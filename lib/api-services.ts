@@ -315,10 +315,21 @@ export const OrderService = {
    * Refund through the payment provider (finance). Omit amount for the full
    * remaining balance. POST /orders/{id}/refund
    */
-  async refund(id: string, amount?: number): Promise<ApiResponseEnvelope<{ refundedAmount: number; totalRefunded: number }>> {
+  async refund(id: string, amount?: number, reason?: string): Promise<ApiResponseEnvelope<{ refundedAmount: number; totalRefunded: number }>> {
     return apiRequest<{ refundedAmount: number; totalRefunded: number }>(`/orders/${id}/refund`, {
       method: 'POST',
-      body: JSON.stringify(amount ? { amount } : {}),
+      body: JSON.stringify({ ...(amount ? { amount } : {}), ...(reason ? { reason } : {}) }),
+    });
+  },
+
+  /**
+   * Record what the gateway's own records show for a refund attempt left
+   * pending/unknown (finance). POST /orders/{id}/refunds/{refundId}/resolve
+   */
+  async resolveRefund(id: string, refundId: string, outcome: 'succeeded' | 'failed', note: string): Promise<ApiResponseEnvelope<unknown>> {
+    return apiRequest<unknown>(`/orders/${id}/refunds/${refundId}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ outcome, note }),
     });
   },
 };

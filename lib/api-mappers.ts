@@ -231,6 +231,18 @@ export function mapOrder(raw: any): Order {
           createdAt: new Date(proof.createdAt ?? Date.now()),
         }))
       : undefined,
+    paymentRefunds: Array.isArray(raw.paymentRefunds)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ? raw.paymentRefunds.map((refund: any) => ({
+          id: str(refund.id),
+          amount: num(refund.amount),
+          status: (['pending', 'succeeded', 'failed', 'unknown'] as const).find((s) => s === refund.status) ?? 'unknown',
+          reason: refund.reason ? str(refund.reason) : undefined,
+          failureMessage: refund.failureMessage ? str(refund.failureMessage) : undefined,
+          resolvedAt: refund.resolvedAt ? new Date(refund.resolvedAt) : undefined,
+          createdAt: new Date(refund.createdAt ?? Date.now()),
+        }))
+      : undefined,
     events: Array.isArray(raw.events)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ? raw.events.map((event: any) => ({
