@@ -748,10 +748,10 @@ export default function SystemSettingsPage() {
           <Info className="mt-0.5 size-5 shrink-0 text-blue-600" aria-hidden="true" />
           <div className="space-y-1">
             <p className="text-sm font-semibold text-blue-950">
-              إدارة طرق الدفع ومناطق الشحن
+              طرق الدفع ومناطق الشحن
             </p>
             <p className="text-xs leading-relaxed text-blue-900">
-              يعرض المتجر طرق الدفع المفعّلة في الخادم عند إتمام الطلب. تعديل طرق الدفع ومناطق الشحن من هذه اللوحة غير متاح حاليًا، ويمكن إدارة بيانات التحويل البنكي وتكامل الشحن OTO من الأقسام أعلاه.
+              يمكن تعديل أسماء طرق الدفع وأيقوناتها وإيقافها من <Link href="/settings/payment-methods" className="font-medium underline underline-offset-2">صفحة طرق الدفع</Link>. تعديل مناطق الشحن من هذه اللوحة غير متاح حاليًا، ويمكن إدارة بيانات التحويل البنكي وتكامل الشحن OTO من الأقسام أعلاه.
             </p>
           </div>
         </div>

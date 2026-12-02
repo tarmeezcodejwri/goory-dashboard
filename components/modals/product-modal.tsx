@@ -15,7 +15,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast'
 import RyalIcon from '@/components/shared/RyalIcon'
 import type { Product } from '@/types'
+import { SimPlanFields, simPlanForm, simPlanPayload } from '@/components/modals/sim-plan-fields'
 import { ProductService, CategoryService, BrandService } from '@/lib/api-services'
+import { SimPlanService } from '@/lib/storefront-service'
 import { ApiError } from '@/lib/api-client'
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
@@ -273,6 +275,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
   const [mediaPreview, setMediaPreview] = useState<string | null>(initialData?.image ?? null)
   const [primaryImageFile, setPrimaryImageFile] = useState<File | null>(null)
   const [variants, setVariants] = useState<Variant[]>([])
+  const [simPlan, setSimPlan] = useState(simPlanForm)
   const [fullProduct, setFullProduct] = useState<Product>()
   const [loadError, setLoadError] = useState<string>()
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -316,6 +319,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
 
       reset(applySubEntitiesToDefaults(buildDefaults(data), data))
       setVariants((data.options ?? []).map(({ id, name, price, quantity }) => ({ id, backendId: id, name, price, quantity })))
+      setSimPlan(simPlanForm(data.simPlan))
       setMediaPreview(data.image || null)
       setFullProduct(data)
     }).catch((error: unknown) => {
@@ -330,6 +334,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
 
   // ── Watched form fields ───────────────────────────────────────────────────
 
+  const isSim = form.watch('productType') === 'sim'
   const includesTax = form.watch('includesTax')
   const hasExtraSim = form.watch('hasExtraSim')
   const requiresShipping = form.watch('requiresShipping')
@@ -368,6 +373,11 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
     submitting.current = true
     setIsLoading(true)
     try {
+      const savedPlan = fullProduct?.simPlan
+      // A product that stops being a SIM loses its plan.
+      const planForm = data.productType === 'sim' ? simPlan : simPlanForm()
+      const planChanged = JSON.stringify(planForm) !== JSON.stringify(simPlanForm(savedPlan))
+      const plan = planChanged ? simPlanPayload(planForm) : null
       const fd = new FormData()
       const defaults = buildDefaults(fullProduct)
       const values = [
@@ -394,7 +404,17 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
       fd.append("catalog", JSON.stringify(catalog, (_, value: unknown) =>
         Array.isArray(value) && value.length === 0 ? undefined : value,
       ))
-      await ProductService.saveFromEditor(fd, productId)
+      const product = await ProductService.saveFromEditor(fd, productId)
+      try {
+        if (plan) await SimPlanService.save(product.id, plan)
+        else if (planChanged && savedPlan) await SimPlanService.remove(product.id)
+      } catch (error) {
+        // The product itself is saved: submitting this form again would create it or its options twice.
+        toast.error('تم حفظ المنتج، لكن تعذّر حفظ باقة الشريحة', 'افتح المنتج وأعد حفظ الباقة.' + (error instanceof Error ? ' ' + error.message : ''))
+        onSave?.()
+        onOpenChange(false)
+        return
+      }
       toast.success(productId ? "تم تعديل المنتج بنجاح" : "تم إضافة المنتج بنجاح")
       onSave?.()
       onOpenChange(false)
@@ -841,6 +861,13 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                     />
                   </div>
                 </div>
+
+                {isSim && (
+                  <div>
+                    <p style={sectionTitle}>باقة الشريحة</p>
+                    <SimPlanFields value={simPlan} onChange={setSimPlan} />
+                  </div>
+                )}
 
                 {/* Pricing */}
                 <div>

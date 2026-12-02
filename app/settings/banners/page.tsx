@@ -10,6 +10,7 @@ import { BannerModal } from '@/components/modals/banner-modal'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
 import { useToast } from '@/hooks/use-toast'
 import { BannerService } from '@/lib/api-services'
+import { BANNER_PLACEMENTS } from '@/lib/constants'
 import type { Banner } from '@/types'
 
 // ============ Banner Card Component ============
@@ -71,7 +72,7 @@ function BannerCard({
             {banner.title}
           </span>
           <span className="text-[10px]" style={{ color: '#6A7282' }}>
-            بنر
+            {BANNER_PLACEMENTS[banner.placement] ?? banner.placement}
           </span>
         </div>
       </div>

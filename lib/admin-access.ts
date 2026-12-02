@@ -23,6 +23,8 @@ const PAGE_PERMISSIONS: Record<string, AdminPermission> = {
   '/orders': 'orders',
   '/returns': 'orders',
   '/products': 'catalog',
+  '/collections': 'catalog',
+  '/carriers': 'catalog',
   '/customers': 'clients',
   '/coupons': 'marketing',
   '/reviews': 'marketing',
