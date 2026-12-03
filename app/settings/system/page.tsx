@@ -754,7 +754,7 @@ export default function SystemSettingsPage() {
               طرق الدفع في المتجر
             </p>
             <p className="text-xs leading-relaxed text-blue-900">
-              يعرض المتجر طرق الدفع المفعّلة في الخادم عند إتمام الطلب. بيانات حساب التحويل البنكي تُدار من القسم المخصص لها أعلاه.
+              يمكن تعديل أسماء طرق الدفع وأيقوناتها وإيقافها من <Link href="/settings/payment-methods" className="font-medium underline underline-offset-2">صفحة طرق الدفع</Link>. بيانات حساب التحويل البنكي تُدار من القسم المخصص لها أعلاه.
             </p>
           </div>
         </div>

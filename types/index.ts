@@ -31,6 +31,20 @@ export interface ProductOption {
   lowStockThreshold?: number
 }
 
+/** What a SIM product includes. A null allowance hasn't been filled in, or is unlimited. */
+export interface SimPlan {
+  carrierId: number | null
+  planType: 'data' | 'data_voice'
+  isPrepaid: boolean
+  validityDays: number | null
+  dataGb: number | null
+  socialDataGb: number | null
+  minutes: number | null
+  unlimitedData: boolean
+  unlimitedSocial: boolean
+  unlimitedMinutes: boolean
+}
+
 export interface Product {
   id: string
   name: string
@@ -73,6 +87,7 @@ export interface Product {
   badges?: ProductBadge[]
   highlights?: ProductHighlight[]
   options?: ProductOption[]
+  simPlan?: SimPlan
 }
 
 // ─── Order ───────────────────────────────────────────────────
@@ -231,6 +246,7 @@ export interface Coupon {
   minOrderValue: number
   maxDiscountValue?: number
   usageLimit?: number | null
+  perClientLimit?: number | null
   usageCount: number
   validFrom: Date | null
   validUntil: Date | null
@@ -326,6 +342,10 @@ export interface Term {
 export interface Brand {
   id: string
   name: string
+  /** Same as `name` until one is entered. */
+  nameAr: string
+  nameEn: string
+  displayOrder: number
   description?: string
   logo?: string
   status: 'active' | 'inactive'
@@ -365,10 +385,16 @@ export interface SystemSettings {
 }
 
 // ─── Banner ──────────────────────────────────────────────────
+export type BannerLinkType = 'product' | 'category' | 'collection' | 'url'
+
 export interface Banner {
   id: string
   title: string
   image: string
+  placement: string
+  /** product, category and collection open `linkId`; url opens `link`; null isn't tappable. */
+  linkType: BannerLinkType | null
+  linkId: string
   link: string
   order: number
   status: 'active' | 'inactive'

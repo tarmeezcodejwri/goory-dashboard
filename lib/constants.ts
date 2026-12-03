@@ -4,6 +4,7 @@ import {
   AlignJustify, BookOpen, Settings, Bell,
   Image, FileText, FolderHeart, Megaphone,
   Monitor, Shield, MapPin, Undo2,
+  Layers, RadioTower, LayoutList, CreditCard,
 } from 'lucide-react'
 
 export interface SidebarLink {
@@ -30,6 +31,8 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
       { href: '/orders', label: 'الطلبات', icon: ShoppingCart },
       { href: '/returns', label: 'طلبات الإرجاع', icon: Undo2 },
       { href: '/products', label: 'المنتجات', icon: Package },
+      { href: '/collections', label: 'المجموعات', icon: Layers },
+      { href: '/carriers', label: 'شركات الاتصالات', icon: RadioTower },
       { href: '/customers', label: 'العملاء', icon: Users },
       
     ],
@@ -40,6 +43,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
       { href: '/settings/sidebar', label: 'القائمة الجانبية', icon: AlignJustify },
       { href: '/settings/pages', label: 'الصفحات الثابتة', icon: FileText },
       // { href: '/settings/terms', label: 'المصطلحات الثابتة', icon: BookOpen },
+      { href: '/settings/home-sections', label: 'أقسام الصفحة الرئيسية', icon: LayoutList },
       { href: '/settings/banners', label: 'التحكم بالبنرات', icon: Image },
       { href: '/settings/popups', label: 'النوافذ المنبثقة', icon: Megaphone },
       { href: '/settings/branches', label: 'الفروع', icon: MapPin },
@@ -56,6 +60,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     title: 'النظام',
     links: [
       { href: '/settings/system', label: 'الإعدادات', icon: Settings },
+      { href: '/settings/payment-methods', label: 'طرق الدفع', icon: CreditCard },
       { href: '/settings/users', label: 'مستخدمو لوحة التحكم', icon: Users },
       { href: '/settings/notifications', label: 'الإشعارات', icon: Bell },
       { href: '/finance', label: 'الفواتير', icon: DollarSign },
@@ -68,6 +73,11 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
 
 // Keep flat list for backward compatibility (used in sidebar settings page)
 export const SIDEBAR_LINKS = SIDEBAR_SECTIONS.flatMap((s) => s.links)
+
+export const BANNER_PLACEMENTS: Record<string, string> = {
+  home_slider: 'السلايدر أعلى الرئيسية',
+  home_middle: 'منتصف الرئيسية',
+}
 
 export const ORDER_STATUS_MAP: Record<string, { label: string; className: string }> = {
   pending:    { label: 'معلق',         className: 'bg-amber-50 text-amber-700' },

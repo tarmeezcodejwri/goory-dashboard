@@ -132,6 +132,7 @@ export function mapProduct(raw: any): Product {
     badges: badges.length > 0 ? badges : undefined,
     highlights: highlights.length > 0 ? highlights : undefined,
     options: options.length > 0 ? options : undefined,
+    simPlan: raw.simPlan ?? undefined,
   };
 }
 
@@ -326,6 +327,9 @@ export function mapBrand(raw: any): Brand {
   return {
     id: str(raw.id),
     name: str(raw.name),
+    nameAr: str(raw.nameAr ?? raw.name),
+    nameEn: str(raw.nameEn ?? raw.name),
+    displayOrder: num(raw.displayOrder),
     description: raw.description ? str(raw.description) : undefined,
     logo: raw.logoUrl ? str(raw.logoUrl) : raw.logo ? str(raw.logo) : undefined,
     status: bool(raw.isActive ?? true) ? 'active' : 'inactive',
@@ -390,6 +394,7 @@ export function mapCoupon(raw: any): Coupon {
     discountValue: num(raw.value ?? 0),
     minOrderValue: num(raw.minOrderAmount ?? 0),
     usageLimit: raw.usageLimit ? num(raw.usageLimit) : undefined,
+    perClientLimit: raw.perClientLimit ? num(raw.perClientLimit) : undefined,
     usageCount: num(raw.usageCount ?? 0),
     validFrom: raw.startDate ? new Date(raw.startDate) : null,
     validUntil: raw.expireAt ? new Date(raw.expireAt) : null,
@@ -408,8 +413,11 @@ export function mapBanner(raw: any): Banner {
     id: str(raw.id),
     title: str(raw.title ?? ''),
     image: str(raw.imageUrl ?? raw.image ?? ''),
+    placement: str(raw.placement ?? 'home_slider'),
+    linkType: raw.linkType ?? (raw.link ? 'url' : null),
+    linkId: str(raw.linkId),
     link: str(raw.link ?? raw.url ?? ''),
-    order: num(raw.order ?? raw.displayOrder ?? 0),
+    order: num(raw.sortOrder),
     status: bool(raw.isActive ?? (raw.status === 'active')) ? 'active' : 'inactive',
     createdAt: new Date(raw.createdAt ?? Date.now()),
     updatedAt: new Date(raw.updatedAt ?? raw.createdAt ?? Date.now()),

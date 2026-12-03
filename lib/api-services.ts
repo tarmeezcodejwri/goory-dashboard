@@ -418,6 +418,7 @@ function couponPayload(payload: Partial<Coupon>) {
     value: payload.discountValue,
     minOrderAmount: payload.minOrderValue,
     usageLimit: payload.usageLimit,
+    perClientLimit: payload.perClientLimit,
     isActive: payload.status === undefined ? undefined : payload.status === 'active',
     startDate: payload.validFrom instanceof Date ? payload.validFrom.toISOString().slice(0, 10) : payload.validFrom,
     expireAt: payload.validUntil instanceof Date ? payload.validUntil.toISOString() : payload.validUntil,
@@ -576,6 +577,14 @@ export const CategoryService = {
 // ─────────────────────────────────────────────────────────────────────────────
 // 7. BRAND SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
+export interface BrandWrite {
+  name: string;
+  /** Null shows `name`. */
+  nameAr: string | null;
+  nameEn: string | null;
+  displayOrder: number;
+}
+
 export const BrandService = {
   async getAll(): Promise<ApiResponseEnvelope<Brand[]>> {
     const res = await fetchAllPages('/brands?per_page=100');
@@ -585,32 +594,18 @@ export const BrandService = {
     };
   },
 
-  async create(payload: Partial<Brand>): Promise<ApiResponseEnvelope<Brand>> {
-    const apiPayload = {
-      ...payload,
-      nameAr: payload.name,
-      nameEn: payload.name,
-      descriptionAr: payload.description,
-      descriptionEn: payload.description,
-    };
+  async create(payload: BrandWrite): Promise<ApiResponseEnvelope<Brand>> {
     const res = await apiRequest<unknown>('/brands', {
       method: 'POST',
-      body: JSON.stringify(apiPayload),
+      body: JSON.stringify(payload),
     });
     return { ...res, data: res.data ? mapBrand(res.data) : undefined };
   },
 
-  async update(id: string, payload: Partial<Brand>): Promise<ApiResponseEnvelope<Brand>> {
-    const apiPayload = {
-      ...payload,
-      nameAr: payload.name,
-      nameEn: payload.name,
-      descriptionAr: payload.description,
-      descriptionEn: payload.description,
-    };
+  async update(id: string, payload: BrandWrite): Promise<ApiResponseEnvelope<Brand>> {
     const res = await apiRequest<unknown>(`/brands/${id}`, {
       method: 'PUT',
-      body: JSON.stringify(apiPayload),
+      body: JSON.stringify(payload),
     });
     return { ...res, data: res.data ? mapBrand(res.data) : undefined };
   },
@@ -632,9 +627,9 @@ export const BrandService = {
 //   GET/PUT /settings/oto
 //   GET/PUT /settings/bank-transfer
 //
-// ⚠️  IMPORTANT: There are NO /settings/payment-methods or /settings/shipping-zones
-// endpoints — payment methods are seeded by the backend, shipping zones are not
-// implemented. Those CRUD functions have been removed.
+// Payment methods have their own endpoint (PaymentMethodService in storefront-service.ts).
+// ⚠️  IMPORTANT: There is NO /settings/shipping-zones endpoint — shipping zones are not
+// implemented.
 //
 export const SettingsService = {
   // ── Wallet ──────────────────────────────────────────────────

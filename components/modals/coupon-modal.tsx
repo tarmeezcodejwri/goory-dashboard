@@ -19,6 +19,7 @@ const couponSchema = z.object({
   discountValue: z.number().min(1, 'القيمة يجب أن تكون أكبر من صفر'),
   minOrderValue: z.number().min(0, 'الحد الأدنى للطلب يجب أن يكون صفراً أو أكثر'),
   usageLimit: z.number().int().min(1, 'حد الاستخدام يجب أن يكون 1 على الأقل').optional(),
+  perClientLimit: z.number().int().min(1, 'حد العميل يجب أن يكون 1 على الأقل').optional(),
   status: z.enum(['active', 'inactive', 'expired']),
   validFrom: z.union([z.iso.date(), z.literal('')]),
   validUntil: z.union([z.iso.date(), z.literal('')]),
@@ -51,6 +52,7 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
       discountValue: 0,
       minOrderValue: 0,
       usageLimit: undefined,
+      perClientLimit: undefined,
       status: 'active',
       validFrom: '',
       validUntil: '',
@@ -76,6 +78,7 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
         discountValue: initialData?.discountValue ?? 0,
         minOrderValue: initialData?.minOrderValue ?? 0,
         usageLimit: initialData?.usageLimit ?? undefined,
+        perClientLimit: initialData?.perClientLimit ?? undefined,
         status: initialData?.status ?? 'active',
         validFrom: formatIsoDate(initialData?.validFrom),
         validUntil: formatIsoDate(initialData?.validUntil),
@@ -89,6 +92,7 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
       const payload: Parameters<typeof CouponService.create>[0] = {
         ...data,
         usageLimit: data.usageLimit ?? null,
+        perClientLimit: data.perClientLimit ?? null,
         validFrom: data.validFrom ? new Date(data.validFrom) : null,
         validUntil: data.validUntil ? new Date(data.validUntil) : null,
       }
@@ -217,7 +221,7 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
                 />
               </div>
 
-              {/* Min order + usage limit */}
+              {/* Min order + usage limits */}
               <div className="grid grid-cols-2 gap-3">
                 <FormField
                   control={form.control}
@@ -254,6 +258,29 @@ export function CouponModal({ open, onOpenChange, initialData, onSave }: CouponM
                           type="number"
                           placeholder="غير محدود"
                           {...field}
+                          onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : undefined)}
+                          className="h-10 text-[13px]"
+                          style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="perClientLimit"
+                  render={({ field }) => (
+                    <FormItem>
+                      <div className="text-[12px] text-right mb-1.5" style={{ color: '#6A7282' }}>
+                        حد الاستخدام لكل عميل
+                      </div>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          placeholder="غير محدود"
+                          {...field}
+                          value={field.value ?? ''}
                           onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : undefined)}
                           className="h-10 text-[13px]"
                           style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}

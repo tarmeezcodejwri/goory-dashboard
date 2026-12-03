@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { X, ImageIcon, Upload, Trash2 } from 'lucide-react'
@@ -10,17 +10,35 @@ import { Button } from '@/components/ui/button'
 import { Form, FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { BannerTargetField } from '@/components/modals/banner-target-field'
 import { useToast } from '@/hooks/use-toast'
 import type { Banner } from '@/types'
 import { BannerService } from '@/lib/api-services'
+import { BANNER_PLACEMENTS } from '@/lib/constants'
+
+const LINK_TYPES = {
+  none: 'بدون رابط',
+  product: 'منتج',
+  category: 'فئة',
+  collection: 'مجموعة',
+  url: 'رابط مخصص',
+}
 
 // ─── Validation Schema ───────────────────────────────────────────────────────
 const bannerSchema = z.object({
-  link:       z.string().optional().or(z.literal('')),
+  placement:  z.string(),
+  link_type:  z.enum(['none', 'product', 'category', 'collection', 'url']),
+  link_id:    z.string(),
+  link:       z.string().max(500, 'الرابط طويل جداً'),
   sort_order: z.number().int().min(0, 'الترتيب يجب أن يكون 0 أو أكثر'),
   is_active:  z.boolean(),
   start_date: z.string().optional().or(z.literal('')),
   end_date:   z.string().optional().or(z.literal('')),
+}).refine(({ link_type, link }) => link_type !== 'url' || link.trim(), {
+  path: ['link'], message: 'أدخل الرابط',
+}).refine(({ link_type, link_id }) => link_type === 'none' || link_type === 'url' || link_id, {
+  path: ['link_id'], message: 'اختر ما يفتحه البانر',
 })
 
 type BannerFormData = z.infer<typeof bannerSchema>
@@ -50,6 +68,9 @@ export function BannerModal({ open, onOpenChange, initialData, onSave }: BannerM
   const form = useForm<BannerFormData>({
     resolver: zodResolver(bannerSchema),
     defaultValues: {
+      placement:  'home_slider',
+      link_type:  'none',
+      link_id:    '',
       link:       '',
       sort_order: 0,
       is_active:  true,
@@ -58,10 +79,15 @@ export function BannerModal({ open, onOpenChange, initialData, onSave }: BannerM
     },
   })
 
+  const linkType = useWatch({ control: form.control, name: 'link_type' })
+
   // ── Reset form when modal opens/data changes ──────────────────────────────
   useEffect(() => {
     if (open) {
       form.reset({
+        placement:  initialData?.placement  ?? 'home_slider',
+        link_type:  initialData?.linkType   ?? 'none',
+        link_id:    initialData?.linkId     ?? '',
         link:       initialData?.link       ?? '',
         sort_order: initialData?.order      ?? 0,
         is_active:  initialData?.status     === 'active' ? true : (initialData?.id ? false : true),
@@ -118,7 +144,12 @@ export function BannerModal({ open, onOpenChange, initialData, onSave }: BannerM
       if (imageFile) {
         fd.append('image', imageFile)
       }
-      if (data.link)       fd.append('link',       data.link)
+      // The target is sent whole, so changing its type clears the previous one.
+      const opensItem = data.link_type !== 'none' && data.link_type !== 'url'
+      fd.append('placement', data.placement)
+      fd.append('link_type', data.link_type === 'none' ? '' : data.link_type)
+      fd.append('link_id',   opensItem ? data.link_id : '')
+      fd.append('link',      data.link_type === 'url' ? data.link.trim() : '')
       fd.append('sort_order', String(data.sort_order))
       fd.append('is_active',  data.is_active ? '1' : '0')
       if (data.start_date) fd.append('start_date', data.start_date)
@@ -264,14 +295,66 @@ export function BannerModal({ open, onOpenChange, initialData, onSave }: BannerM
                 )}
               </div>
 
+              {/* ── Placement + link type (row) ── */}
+              <div className="flex items-start gap-3">
+                {([
+                  { name: 'placement', label: 'مكان الظهور', items: BANNER_PLACEMENTS },
+                  { name: 'link_type', label: 'عند الضغط يفتح', items: LINK_TYPES },
+                ] as const).map(({ name, label, items }) => (
+                  <FormField
+                    key={name}
+                    control={form.control}
+                    name={name}
+                    render={({ field }) => (
+                      <FormItem className="min-w-0 flex-1">
+                        <div id={`banner-${name}-label`} className="text-[12px] font-medium text-right mb-1.5" style={{ color: '#6A7282' }}>
+                          {label}
+                        </div>
+                        <Select
+                          items={items}
+                          value={field.value}
+                          onValueChange={(value) => {
+                            if (!value) return
+                            field.onChange(value)
+                            if (name === 'link_type') form.setValue('link_id', '')
+                          }}
+                        >
+                          <SelectTrigger aria-labelledby={`banner-${name}-label`} className="w-full min-w-0 border-[#E2E4E9] text-[13px] data-[size=default]:h-10">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent dir="rtl">
+                            {Object.entries(items).map(([value, text]) => <SelectItem key={value} value={value}>{text}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ))}
+              </div>
+
+              {/* ── Link target ── */}
+              {linkType !== 'none' && linkType !== 'url' && (
+                <FormField
+                  control={form.control}
+                  name="link_id"
+                  render={({ field }) => (
+                    <FormItem>
+                      <BannerTargetField key={linkType} type={linkType} value={field.value} onChange={field.onChange} />
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
               {/* ── Link ── */}
-              <FormField
+              {linkType === 'url' && <FormField
                 control={form.control}
                 name="link"
                 render={({ field }) => (
                   <FormItem>
                     <div className="text-[12px] font-medium text-right mb-1.5" style={{ color: '#6A7282' }}>
-                      الرابط المستهدف <span style={{ color: '#9CA3AF' }}>(اختياري)</span>
+                      الرابط المستهدف
                     </div>
                     <FormControl>
                       <Input
@@ -285,7 +368,7 @@ export function BannerModal({ open, onOpenChange, initialData, onSave }: BannerM
                     <FormMessage />
                   </FormItem>
                 )}
-              />
+              />}
 
               {/* ── Sort Order + Is Active (row) ── */}
               <div className="flex items-start gap-3">

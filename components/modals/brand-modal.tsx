@@ -8,11 +8,12 @@ import { Input } from '@/components/ui/input'
 import { useToast } from '@/hooks/use-toast'
 import type { Brand } from '@/types'
 import { BrandService } from '@/lib/api-services'
+import { withoutFallback } from '@/lib/storefront-service'
 
 interface BrandModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  initialData?: Pick<Brand, 'id' | 'name'>
+  initialData?: Pick<Brand, 'id' | 'name' | 'nameAr' | 'nameEn' | 'displayOrder'>
   onSave?: () => void | Promise<void>
 }
 
@@ -20,7 +21,11 @@ export function BrandModal({ open, onOpenChange, initialData, onSave }: BrandMod
   const { toast } = useToast()
   // Mounted fresh per open (parent renders it conditionally with a key), so props seed the state.
   const [name, setName] = useState(initialData?.name ?? '')
+  const [nameAr, setNameAr] = useState(withoutFallback(initialData?.nameAr, initialData?.name))
+  const [nameEn, setNameEn] = useState(withoutFallback(initialData?.nameEn, initialData?.name))
+  const [displayOrder, setDisplayOrder] = useState(String(initialData?.displayOrder ?? 0))
   const [error, setError] = useState('')
+  const [orderError, setOrderError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -30,14 +35,24 @@ export function BrandModal({ open, onOpenChange, initialData, onSave }: BrandMod
       setError('اسم العلامة التجارية مطلوب')
       return
     }
+    if (!/^\d+$/.test(displayOrder)) {
+      setOrderError('أدخل رقماً صحيحاً، 0 أو أكثر')
+      return
+    }
+    const payload = {
+      name: trimmed,
+      nameAr: nameAr.trim() || null,
+      nameEn: nameEn.trim() || null,
+      displayOrder: Number(displayOrder),
+    }
 
     setIsLoading(true)
     try {
       if (initialData?.id) {
-        await BrandService.update(initialData.id, { name: trimmed })
+        await BrandService.update(initialData.id, payload)
         toast.success('تم تحديث العلامة التجارية بنجاح')
       } else {
-        await BrandService.create({ name: trimmed })
+        await BrandService.create(payload)
         toast.success('تمت إضافة العلامة التجارية بنجاح')
       }
       await onSave?.()
@@ -99,6 +114,47 @@ export function BrandModal({ open, onOpenChange, initialData, onSave }: BrandMod
               style={{ borderColor: '#E2E4E9', borderRadius: '8px' }}
             />
             {error && <p className="text-[12px] text-red-500 text-right">{error}</p>}
+            {([
+              { id: 'brand-name-ar', label: 'الاسم بالعربي', value: nameAr, set: setNameAr, dir: 'rtl' },
+              { id: 'brand-name-en', label: 'الاسم بالإنجليزي', value: nameEn, set: setNameEn, dir: 'ltr' },
+            ]).map(({ id, label, value, set, dir }) => (
+              <div key={id} className="space-y-2 pt-2">
+                <label htmlFor={id} className="block text-right" style={{ color: '#6A7282', fontSize: '12px' }}>
+                  {label} <span style={{ color: '#9CA3AF' }}>(اختياري)</span>
+                </label>
+                <Input
+                  id={id}
+                  dir={dir}
+                  maxLength={255}
+                  value={value}
+                  onChange={(e) => set(e.target.value)}
+                  placeholder={name}
+                  className="h-[38px] text-[13px]"
+                  style={{ borderColor: '#E2E4E9', borderRadius: '8px' }}
+                />
+              </div>
+            ))}
+            <p className="text-[11px] text-right" style={{ color: '#6A7282' }}>
+              إذا تُرك أحد الاسمين فارغاً يظهر اسم العلامة التجارية.
+            </p>
+            <div className="space-y-2 pt-2">
+              <label htmlFor="brand-order" className="block text-right" style={{ color: '#6A7282', fontSize: '12px' }}>
+                ترتيب العرض (الأصغر يظهر أولاً)
+              </label>
+              <Input
+                id="brand-order"
+                type="number"
+                min={0}
+                value={displayOrder}
+                onChange={(e) => {
+                  setDisplayOrder(e.target.value)
+                  setOrderError('')
+                }}
+                className="h-[38px] text-[13px]"
+                style={{ borderColor: '#E2E4E9', borderRadius: '8px' }}
+              />
+              {orderError && <p className="text-[12px] text-red-500 text-right">{orderError}</p>}
+            </div>
           </div>
 
           <div
