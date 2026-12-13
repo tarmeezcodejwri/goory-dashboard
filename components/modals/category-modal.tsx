@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -9,10 +9,10 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Form, FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
 import type { Category } from '@/types'
+import { ApiError } from '@/lib/api-client'
 import { CategoryService } from '@/lib/api-services'
 
 const categorySchema = z.object({
@@ -48,44 +48,27 @@ const fieldInput: React.CSSProperties = {
   textAlign: 'right',
 }
 
-export function CategoryModal({ open, onOpenChange, initialData, onSave }: CategoryModalProps) {
+export function CategoryModal(props: CategoryModalProps) {
+  if (!props.open) return null
+  return <CategoryModalContent key={props.initialData?.id ?? 'new'} {...props} />
+}
+
+function CategoryModalContent({ open, onOpenChange, initialData, onSave }: CategoryModalProps) {
   const { toast } = useToast()
   const [isLoading, setIsLoading] = useState(false)
-  const [mediaPreview, setMediaPreview] = useState<string | null>(null)
+  const [mediaPreview, setMediaPreview] = useState<string | null>(initialData?.image || null)
   const [categoryImageFile, setCategoryImageFile] = useState<File | null>(null)
 
   const form = useForm<CategoryFormData>({
     resolver: zodResolver(categorySchema),
     defaultValues: {
-      nameAr: '',
-      nameEn: '',
-      order: 0,
-      isActive: true,
+      nameAr: initialData?.nameAr || initialData?.name || '',
+      nameEn: initialData?.nameEn || initialData?.name || '',
+      order: initialData?.order ?? 0,
+      isActive: initialData?.isActive !== false,
     },
   })
 
-  // Pre-fill form when editing
-  useEffect(() => {
-    if (open && initialData) {
-      form.reset({
-        nameAr: initialData.nameAr || initialData.name || '',
-        nameEn: initialData.nameEn || initialData.name || '',
-        order: initialData.order ?? 0,
-        isActive: initialData.isActive !== false,
-      })
-      setMediaPreview(initialData.image || null)
-      setCategoryImageFile(null)
-    } else if (open) {
-      form.reset({
-        nameAr: '',
-        nameEn: '',
-        order: 0,
-        isActive: true,
-      })
-      setMediaPreview(null)
-      setCategoryImageFile(null)
-    }
-  }, [open, initialData, form])
 
   const onSubmit = async (data: CategoryFormData) => {
     setIsLoading(true)
@@ -115,12 +98,12 @@ export function CategoryModal({ open, onOpenChange, initialData, onSave }: Categ
       setMediaPreview(null)
       // استدعاء onSave بعد إغلاق المودال لتحديث القائمة
       await onSave?.()
-    } catch (err: any) {
-      if (err.errors) {
-        const firstError = Object.values(err.errors as Record<string, string[]>)[0]?.[0]
-        toast.error('فشل حفظ التصنيف', firstError || err.message || 'يرجى التحقق من البيانات')
+    } catch (err) {
+      if (err instanceof ApiError && err.errors) {
+        const firstError = Object.values(err.errors)[0]?.[0]
+        toast.error('فشل حفظ التصنيف', firstError || (err instanceof Error && err.message) || 'يرجى التحقق من البيانات')
       } else {
-        toast.error('فشل حفظ التصنيف', err.message || 'حدث خطأ غير متوقع')
+        toast.error('فشل حفظ التصنيف', (err instanceof Error && err.message) || 'حدث خطأ غير متوقع')
       }
     } finally {
       setIsLoading(false)

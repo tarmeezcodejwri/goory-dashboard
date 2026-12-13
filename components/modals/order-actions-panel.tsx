@@ -53,7 +53,6 @@ const EVENT_LABELS: Record<string, string> = {
   shipment_cancelled: 'إلغاء الشحنة',
   bank_transfer_proof_submitted: 'رفع العميل إيصال التحويل',
 }
-const NON_CANCELLABLE_SHIPMENT = ['picked_up', 'delivered', 'cancelled']
 
 interface OrderActionsPanelProps {
   order: Order
@@ -279,7 +278,9 @@ function ManualPayment({ order, onChanged }: OrderActionsPanelProps) {
             onClick={() => setTarget(value)}
             disabled={busy}
           >
-            {MANUAL_TARGET_LABELS[value]}
+            {value === 'refunded' && (order.walletAmount ?? 0) > 0
+              ? 'تأكيد رد المبلغ الخارجي وإعادة حصة المحفظة تلقائيًا'
+              : MANUAL_TARGET_LABELS[value]}
           </Button>
         ))}
       </div>
@@ -459,7 +460,7 @@ function ShipmentActions({ order, onChanged }: OrderActionsPanelProps) {
   const [trackingNumber, setTrackingNumber] = useState(shipment?.trackingNumber ?? '')
   const [trackingUrl, setTrackingUrl] = useState(shipment?.trackingUrl ?? '')
   const urlInvalid = trackingUrl.trim() !== '' && !trackingUrl.trim().startsWith('https://')
-  const canCancel = !!shipment?.otoShipmentId && !NON_CANCELLABLE_SHIPMENT.includes(shipment.otoStatus ?? '')
+  const canCancel = shipment?.canCancel === true
   const label = shipment?.labelUrl?.startsWith('https://') ? shipment.labelUrl : undefined
 
   return (

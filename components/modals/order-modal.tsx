@@ -60,8 +60,8 @@ export function OrderModal({ open, onOpenChange, initialData, onSave }: OrderMod
       onSave?.()
       onOpenChange(false)
       form.reset()
-    } catch (err: any) {
-      toast.error(err.message || 'حدث خطأ أثناء حفظ الطلب')
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || 'حدث خطأ أثناء حفظ الطلب')
     } finally {
       setIsLoading(false)
     }

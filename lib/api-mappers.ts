@@ -38,7 +38,6 @@ const optionalAmount = (value: unknown): number | undefined => {
   const amount = Number(value);
   return Number.isFinite(amount) ? amount : undefined;
 };
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -63,7 +62,7 @@ export function mapProduct(raw: any): Product {
   const price = num(raw.effectivePrice ?? raw.basePrice ?? raw.price);
 
   // Map badges sub-entity
-  const badges: ProductBadge[] = arr<any>(raw.badges).map((b: any) => ({
+  const badges: ProductBadge[] = arr<Record<string, unknown>>(raw.badges).map((b) => ({
     id: str(b.id),
     labelAr: str(b.labelAr),
     labelEn: str(b.labelEn),
@@ -71,7 +70,7 @@ export function mapProduct(raw: any): Product {
   }));
 
   // Map highlights sub-entity
-  const highlights: ProductHighlight[] = arr<any>(raw.highlights).map((h: any) => ({
+  const highlights: ProductHighlight[] = arr<Record<string, unknown>>(raw.highlights).map((h) => ({
     id: str(h.id),
     textAr: str(h.textAr),
     textEn: str(h.textEn),
@@ -79,7 +78,7 @@ export function mapProduct(raw: any): Product {
   }));
 
   // Map options sub-entity
-  const options: ProductOption[] = arr<any>(raw.options).map((o: any) => ({
+  const options: ProductOption[] = arr<Record<string, unknown>>(raw.options).map((o) => ({
     id: str(o.id),
     name: str(o.name),
     price: num(o.price),
@@ -213,6 +212,7 @@ export function mapOrder(raw: any): Order {
     paymentException: raw.paymentException ? str(raw.paymentException) : null,
     shipment: raw.shipment
       ? {
+          canCancel: raw.shipment.canCancel === true,
           otoShipmentId: raw.shipment.otoShipmentId ? str(raw.shipment.otoShipmentId) : undefined,
           trackingNumber: raw.shipment.trackingNumber ? str(raw.shipment.trackingNumber) : undefined,
           carrier: raw.shipment.carrier ? str(raw.shipment.carrier) : undefined,
@@ -515,8 +515,8 @@ export function mapDashboardStats(raw: any): DashboardStats {
   const inventory = raw.inventory ?? {};
   const salesBreakdown = raw.salesBreakdown ?? {};
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const recentOrders: Order[] = arr<any>(raw.recentOrders).map((o: any) => ({
+  type RecentOrder = Record<string, unknown> & { client?: { name?: string; id?: number }; createdAt?: string }
+  const recentOrders: Order[] = arr<RecentOrder>(raw.recentOrders).map((o) => ({
     id: str(o.id),
     orderNumber: str(o.orderNumber ?? `#${o.id}`),
     customerName: str(o.client?.name ?? o.clientName ?? ''),

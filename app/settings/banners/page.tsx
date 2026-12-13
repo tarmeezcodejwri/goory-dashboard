@@ -69,7 +69,7 @@ function BannerCard({
         {/* Banner Name & Type */}
         <div className="flex flex-col text-right">
           <span className="text-[12px] font-medium" style={{ color: '#000000' }}>
-            {banner.title}
+            {banner.title || 'بانر رقم ' + banner.id}
           </span>
           <span className="text-[10px]" style={{ color: '#6A7282' }}>
             {BANNER_PLACEMENTS[banner.placement] ?? banner.placement}
@@ -129,7 +129,6 @@ export default function BannersPage() {
   const [selectedBanner, setSelectedBanner] = useState<Banner | null>(null)
 
   const fetchBanners = useCallback(async () => {
-    setIsLoading(true)
     try {
       const res = await BannerService.getAll()
       if (res.success && res.data) {
@@ -138,16 +137,22 @@ export default function BannersPage() {
         setBanners([])
         toast.error('فشل تحميل البنرات', res.message || 'حدث خطأ في استجابة الخادم')
       }
-    } catch (err: any) {
+    } catch (err) {
       setBanners([])
-      toast.error('خطأ أثناء تحميل البنرات', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
+      toast.error('خطأ أثناء تحميل البنرات', (err instanceof Error && err.message) || 'يرجى التحقق من اتصالك بالإنترنت')
     } finally {
       setIsLoading(false)
     }
   }, [toast])
 
   useEffect(() => {
-    fetchBanners()
+    // Skip the first mount if React immediately discards it.
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      void fetchBanners()
+    })
+    return () => { active = false }
   }, [fetchBanners])
 
   const openAddModal = () => {
@@ -177,7 +182,7 @@ export default function BannersPage() {
         await BannerService.delete(selectedBanner.id)
         toast.success('تم حذف البانر بنجاح')
         fetchBanners()
-      } catch (err) {
+      } catch {
         toast.error('فشل حذف البانر')
       }
     }
@@ -195,9 +200,9 @@ export default function BannersPage() {
     )
 
     try {
-      await BannerService.update(id, { isActive: nextStatus === 'active' } as any)
+      await BannerService.update(id, { isActive: nextStatus === 'active' })
       toast.success('تم تحديث حالة البانر بنجاح')
-    } catch (err) {
+    } catch {
       setBanners((prev) =>
         prev.map((b) => (b.id === id ? { ...b, status: banner.status } : b))
       )
@@ -231,24 +236,29 @@ export default function BannersPage() {
     const to = dragOverItem.current
     if (from === null || to === null || from === to) return
 
-    const fromIdx: number = from
-    const toIdx: number = to
-
-    let nextOrderBanners: Banner[] = []
-    setBanners((prev) => {
-      const updated = [...prev]
-      const [draggedItem] = updated.splice(fromIdx, 1)
-      updated.splice(toIdx, 0, draggedItem)
-      nextOrderBanners = updated
-      return updated
-    })
-
+    const updated = [...banners]
+    const [draggedItem] = updated.splice(from, 1)
+    updated.splice(to, 0, draggedItem)
     dragItem.current = null
     dragOverItem.current = null
     setDraggingIndex(null)
     setDragOverIndex(null)
-    toast.success('تم تحديث ترتيب البنرات')
-  }, [toast])
+    setIsLoading(true)
+    try {
+      const result = await BannerService.reorder(
+        updated.map((banner) => Number(banner.id)),
+        banners.map((banner) => Number(banner.id)),
+      )
+      if (!result.success || !result.data) throw new Error('لم يؤكد الخادم حفظ ترتيب البنرات')
+      setBanners(result.data)
+      toast.success('تم تحديث ترتيب البنرات')
+    } catch {
+      toast.error('تعذّر حفظ ترتيب البنرات. راجع الترتيب الحالي وأعد المحاولة.')
+      await fetchBanners()
+    } finally {
+      setIsLoading(false)
+    }
+  }, [banners, fetchBanners, toast])
 
   const handleDragEnd = useCallback(() => {
     dragItem.current = null

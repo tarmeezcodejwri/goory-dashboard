@@ -2,12 +2,11 @@
 
 import { useState, useRef, useCallback, useEffect, type DragEvent } from 'react'
 import { type ColumnDef, type OnChangeFn, type SortingState } from '@tanstack/react-table'
-import { Plus, Upload, Download, Folder, Tag, GripVertical, Smartphone, FileText, MoreVertical, Loader2 } from 'lucide-react'
+import { Plus, Upload, Folder, Tag, GripVertical, Smartphone, FileText, Loader2 } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { PageHeader } from '@/components/layout/page-header'
 import { DataTable } from '@/components/tables/data-table'
 import { DataTableRowActions } from '@/components/tables/data-table-row-actions'
-import { StatusBadge } from '@/components/shared/status-badge'
 import { FilterBar } from '@/components/shared/filter-bar'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -50,18 +49,6 @@ function ToggleSwitch({ checked, onChange }: { checked: boolean; onChange: (v: b
   )
 }
 
-// Category Badge
-function CategoryBadge({ label }: { label: string }) {
-  return (
-    <span
-      className="inline-flex items-center rounded-md px-3 py-1 text-xs font-medium"
-      style={{ backgroundColor: '#EEF1FF', color: '#1B2A8C' }}
-    >
-      {label}
-    </span>
-  )
-}
-
 // Icon Box
 function IconBox({ type }: { type: 'phone' | 'file' }) {
   return (
@@ -87,7 +74,6 @@ export default function ProductsPage() {
   const [detailsModalOpen, setDetailsModalOpen] = useState(false)
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
-  const productChannelRequests = useRef(new Set<string>())
   const [savingProductChannels, setSavingProductChannels] = useState<string[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const dragItem = useRef<number | null>(null)
@@ -95,7 +81,7 @@ export default function ProductsPage() {
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
   const [categoryModalOpen, setCategoryModalOpen] = useState(false)
-  const [selectedCategory, setSelectedCategory] = useState<any>(null)
+  const [selectedCategory, setSelectedCategory] = useState<React.ComponentProps<typeof CategoryModal>['initialData']>(undefined)
   const [brands, setBrands] = useState<Brand[]>([])
   const [brandModalOpen, setBrandModalOpen] = useState(false)
   const [selectedBrand, setSelectedBrand] = useState<Brand | null>(null)
@@ -122,7 +108,7 @@ export default function ProductsPage() {
     try {
       const res = await CategoryService.getAll()
       if (res.success && res.data) {
-        const mapped = res.data.map((c: any) => ({
+        const mapped = res.data.map((c) => ({
           id: c.id,
           name: c.name,                      // already mapped to nameAr by mapCategory
           iconType: c.iconType ?? 'file',    // set by mapCategory based on productType
@@ -133,9 +119,9 @@ export default function ProductsPage() {
         setCategories([])
         toast.error('فشل في تحميل الفئات', res.message || 'حدث خطأ في استجابة الخادم')
       }
-    } catch (err: any) {
+    } catch (err) {
       setCategories([])
-      toast.error('خطأ أثناء تحميل الفئات', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
+      toast.error('خطأ أثناء تحميل الفئات', (err instanceof Error && err.message) || 'يرجى التحقق من اتصالك بالإنترنت')
     }
   }, [toast])
 
@@ -187,16 +173,22 @@ export default function ProductsPage() {
       } else {
         toast.error('فشل الاستيراد', res.message || 'حدث خطأ أثناء معالجة الملف')
       }
-    } catch (err: any) {
-      toast.error('خطأ أثناء الاستيراد', err.message || 'يرجى التحقق من الملف وإعادة المحاولة')
+    } catch (err) {
+      toast.error('خطأ أثناء الاستيراد', (err instanceof Error && err.message) || 'يرجى التحقق من الملف وإعادة المحاولة')
     } finally {
       setIsImporting(false)
     }
   }, [toast, fetchProducts, fetchCategories, fetchBrands])
 
   useEffect(() => {
-    fetchCategories()
-    fetchBrands()
+    // Skip the first mount if React immediately discards it.
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      void fetchCategories()
+      void fetchBrands()
+    })
+    return () => { active = false }
   }, [fetchCategories, fetchBrands])
 
   const toggleCategory = async (id: string) => {
@@ -209,9 +201,9 @@ export default function ProductsPage() {
     )
 
     try {
-      await CategoryService.update(id, { isActive: nextState } as any)
+      await CategoryService.update(id, { isActive: nextState })
       toast.success('تم تحديث حالة الفئة بنجاح')
-    } catch (err) {
+    } catch {
       setCategories((prev) =>
         prev.map((c) => (c.id === id ? { ...c, enabled: !nextState } : c))
       )
@@ -250,7 +242,7 @@ export default function ProductsPage() {
       // تحديث ترتيب العرض في الخادم لكل الفئات المتأثرة
       Promise.all(
         updated.map((c, idx) => 
-          CategoryService.update(c.id, { displayOrder: idx } as any)
+          CategoryService.update(c.id, { displayOrder: idx })
         )
       ).then(() => {
         toast.success('تم تحديث ترتيب الفئات بنجاح')
@@ -275,8 +267,7 @@ export default function ProductsPage() {
   }, [])
 
   async function saveProductChannel(product: Product, channel: 'siteEnabled' | 'appEnabled', checked: boolean) {
-    if (productChannelRequests.current.has(product.id)) return
-    productChannelRequests.current.add(product.id)
+    if (savingProductChannels.includes(product.id)) return
     setSavingProductChannels((ids) => [...ids, product.id])
     try {
       const response = await ProductService.update(product.id, channel === 'siteEnabled'
@@ -288,7 +279,6 @@ export default function ProductsPage() {
     } catch (error) {
       toast.error('فشل تحديث ظهور المنتج', error instanceof Error ? error.message : undefined)
     } finally {
-      productChannelRequests.current.delete(product.id)
       setSavingProductChannels((ids) => ids.filter((id) => id !== product.id))
     }
   }
@@ -477,7 +467,7 @@ export default function ProductsPage() {
               {canEditProducts && <div className="flex items-center gap-2">
                 <Button
                   onClick={() => {
-                    setSelectedCategory(null)
+                    setSelectedCategory(undefined)
                     setCategoryModalOpen(true)
                   }}
                   className="bg-[#1B2A8C] hover:bg-[#16237a] text-white text-[11px] h-7 px-3"
@@ -521,7 +511,7 @@ export default function ProductsPage() {
                         onClick={async () => {
                           try {
                             const res = await CategoryService.getAll()
-                            const fullCat = res.data?.find((c: any) => c.id === category.id)
+                            const fullCat = res.data?.find((c) => c.id === category.id)
                             setSelectedCategory(fullCat || category)
                             setCategoryModalOpen(true)
                           } catch {
@@ -637,7 +627,7 @@ export default function ProductsPage() {
                   await ProductService.delete(selectedProduct.id)
                   toast.success('تم حذف المنتج بنجاح')
                   fetchProducts()
-                } catch (err) {
+                } catch {
                   toast.error('فشل حذف المنتج')
                 }
               }
@@ -649,7 +639,7 @@ export default function ProductsPage() {
             open={categoryModalOpen}
             onOpenChange={(open: boolean) => {
               setCategoryModalOpen(open)
-              if (!open) setSelectedCategory(null)
+              if (!open) setSelectedCategory(undefined)
             }}
             initialData={selectedCategory ?? undefined}
             onSave={fetchCategories}

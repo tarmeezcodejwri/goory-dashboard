@@ -29,6 +29,32 @@ import { ShippingSettings } from './shipping-settings'
 // Sub-section loading/error state
 type LoadState = 'idle' | 'loading' | 'error' | 'success'
 
+
+function SectionLoader({ state }: { state: LoadState }) {
+  if (state !== 'loading') return null
+  return (
+    <div className="flex h-16 items-center justify-center">
+      <Loader2 className="h-5 w-5 animate-spin text-[#1B2A8C]" />
+    </div>
+  )
+}
+
+function SectionError({ state, onRetry }: { state: LoadState; onRetry: () => void }) {
+  if (state !== 'error') return null
+  return (
+    <div className="flex items-center gap-3 rounded-lg bg-red-50 border border-red-100 px-4 py-3">
+      <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" />
+      <p className="text-sm text-red-600 flex-1">فشل تحميل البيانات</p>
+      <button
+        onClick={onRetry}
+        className="text-xs font-medium text-red-700 underline underline-offset-2"
+      >
+        إعادة المحاولة
+      </button>
+    </div>
+  )
+}
+
 export default function SystemSettingsPage() {
   const { toast } = useToast()
 
@@ -58,6 +84,11 @@ export default function SystemSettingsPage() {
 
   // OTO integration settings
   const [otoApiKey, setOtoApiKey] = useState('')
+  const [otoSecret, setOtoSecret] = useState('')
+  const [otoHasKey, setOtoHasKey] = useState(false)
+  const [otoHasSecret, setOtoHasSecret] = useState(false)
+  const [otoPickup, setOtoPickup] = useState('')
+  const [otoDirect, setOtoDirect] = useState(false)
   const [otoShippingAddress, setOtoShippingAddress] = useState('')
   const [otoLoad, setOtoLoad] = useState<LoadState>('loading')
   const [isSavingOto, setIsSavingOto] = useState(false)
@@ -72,21 +103,19 @@ export default function SystemSettingsPage() {
   // ── Fetch functions ─────────────────────────────────────────────────────────
 
   const fetchWallet = useCallback(async () => {
-    setWalletLoad('loading')
     try {
       const res = await SettingsService.getWalletSettings()
       if (res.success && res.data) {
         setWalletEnabled(res.data.isActive ?? false)
       }
       setWalletLoad('success')
-    } catch (err: any) {
+    } catch (err) {
       setWalletLoad('error')
-      toast.error('فشل تحميل إعدادات المحفظة', err.message || 'تحقق من الاتصال بالخادم')
+      toast.error('فشل تحميل إعدادات المحفظة', (err instanceof Error && err.message) || 'تحقق من الاتصال بالخادم')
     }
   }, [toast])
 
   const fetchTax = useCallback(async () => {
-    setTaxLoad('loading')
     try {
       const res = await SettingsService.getTaxSettings()
       if (res.success && res.data) {
@@ -95,14 +124,13 @@ export default function SystemSettingsPage() {
         setShowInOrders(res.data.showInOrders ?? true)
       }
       setTaxLoad('success')
-    } catch (err: any) {
+    } catch (err) {
       setTaxLoad('error')
-      toast.error('فشل تحميل إعدادات الضريبة', err.message || 'تحقق من الاتصال بالخادم')
+      toast.error('فشل تحميل إعدادات الضريبة', (err instanceof Error && err.message) || 'تحقق من الاتصال بالخادم')
     }
   }, [toast])
 
   const fetchStoreBrand = useCallback(async () => {
-    setBrandLoad('loading')
     try {
       const res = await SettingsService.getStoreBrandSettings()
       if (res.success && res.data) {
@@ -114,29 +142,30 @@ export default function SystemSettingsPage() {
         setCurrentLogoUrl(res.data.logoUrl ?? null)
       }
       setBrandLoad('success')
-    } catch (err: any) {
+    } catch (err) {
       setBrandLoad('error')
-      toast.error('فشل تحميل بيانات المتجر', err.message || 'تحقق من الاتصال بالخادم')
+      toast.error('فشل تحميل بيانات المتجر', (err instanceof Error && err.message) || 'تحقق من الاتصال بالخادم')
     }
   }, [toast])
 
   const fetchOto = useCallback(async () => {
-    setOtoLoad('loading')
     try {
       const res = await SettingsService.getOtoSettings()
       if (res.success && res.data) {
-        setOtoApiKey(res.data.apiKey ?? '')
+        setOtoHasKey(res.data.hasApiKey)
+        setOtoHasSecret(res.data.hasWebhookSecret)
+        setOtoPickup(res.data.pickupLocationCode ?? '')
+        setOtoDirect(res.data.createShipment ?? false)
         setOtoShippingAddress(res.data.shippingAddress ?? '')
       }
       setOtoLoad('success')
-    } catch (err: any) {
+    } catch (err) {
       setOtoLoad('error')
-      toast.error('فشل تحميل إعدادات OTO', err.message || 'تحقق من الاتصال بالخادم')
+      toast.error('فشل تحميل إعدادات OTO', (err instanceof Error && err.message) || 'تحقق من الاتصال بالخادم')
     }
   }, [toast])
 
   const fetchBankTransfer = useCallback(async () => {
-    setBankLoad('loading')
     try {
       const res = await SettingsService.getBankTransferSettings()
       if (res.success && res.data) {
@@ -152,11 +181,17 @@ export default function SystemSettingsPage() {
   }, [toast])
 
   useEffect(() => {
-    fetchWallet()
-    fetchTax()
-    fetchStoreBrand()
-    fetchOto()
-    fetchBankTransfer()
+    // Skip the first mount if React immediately discards it.
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      void fetchWallet()
+      void fetchTax()
+      void fetchStoreBrand()
+      void fetchOto()
+      void fetchBankTransfer()
+    })
+    return () => { active = false }
   }, [fetchWallet, fetchTax, fetchStoreBrand, fetchOto, fetchBankTransfer])
 
   // ── Logo file helpers ───────────────────────────────────────────────────────
@@ -199,8 +234,8 @@ export default function SystemSettingsPage() {
     try {
       await SettingsService.updateWallet(walletEnabled)
       toast.success('تم حفظ إعدادات المحفظة بنجاح')
-    } catch (err: any) {
-      toast.error('فشل حفظ إعدادات المحفظة', err.message || 'يرجى المحاولة مرة أخرى')
+    } catch (err) {
+      toast.error('فشل حفظ إعدادات المحفظة', (err instanceof Error && err.message) || 'يرجى المحاولة مرة أخرى')
     } finally {
       setIsSavingWallet(false)
     }
@@ -215,8 +250,8 @@ export default function SystemSettingsPage() {
         percentage: taxPercentage,
       })
       toast.success('تم حفظ إعدادات الضريبة بنجاح')
-    } catch (err: any) {
-      toast.error('فشل حفظ إعدادات الضريبة', err.message || 'يرجى المحاولة مرة أخرى')
+    } catch (err) {
+      toast.error('فشل حفظ إعدادات الضريبة', (err instanceof Error && err.message) || 'يرجى المحاولة مرة أخرى')
     } finally {
       setIsSavingTax(false)
     }
@@ -239,8 +274,8 @@ export default function SystemSettingsPage() {
         clearLogoSelection()
         fetchStoreBrand()
       }
-    } catch (err: any) {
-      toast.error('فشل حفظ بيانات المتجر', err.message || 'يرجى المحاولة مرة أخرى')
+    } catch (err) {
+      toast.error('فشل حفظ بيانات المتجر', (err instanceof Error && err.message) || 'يرجى المحاولة مرة أخرى')
     } finally {
       setIsSavingBrand(false)
     }
@@ -249,13 +284,21 @@ export default function SystemSettingsPage() {
   const handleSaveOto = async () => {
     setIsSavingOto(true)
     try {
-      await SettingsService.updateOto({
-        apiKey: otoApiKey,
-        shippingAddress: otoShippingAddress,
+      const res = await SettingsService.updateOto({
+        apiKey: otoApiKey.trim() || undefined,
+        webhookSecret: otoSecret.trim() || undefined,
+        shippingAddress: otoShippingAddress.trim(),
+        createShipment: otoDirect,
+        pickupLocationCode: otoPickup.trim() || null,
       })
+      if (!res.success || !res.data) throw new Error('تعذّر تأكيد الحفظ')
+      setOtoApiKey('')
+      setOtoSecret('')
+      setOtoHasKey(res.data.hasApiKey)
+      setOtoHasSecret(res.data.hasWebhookSecret)
       toast.success('تم حفظ إعدادات OTO بنجاح')
-    } catch (err: any) {
-      toast.error('فشل حفظ إعدادات OTO', err.message || 'يرجى المحاولة مرة أخرى')
+    } catch (err) {
+      toast.error('فشل حفظ إعدادات OTO', (err instanceof Error && err.message) || 'يرجى المحاولة مرة أخرى')
     } finally {
       setIsSavingOto(false)
     }
@@ -280,33 +323,6 @@ export default function SystemSettingsPage() {
     } finally {
       setIsSavingBank(false)
     }
-  }
-
-  // ── Inline sub-components ───────────────────────────────────────────────────
-
-  function SectionLoader({ state }: { state: LoadState }) {
-    if (state !== 'loading') return null
-    return (
-      <div className="flex h-16 items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-[#1B2A8C]" />
-      </div>
-    )
-  }
-
-  function SectionError({ state, onRetry }: { state: LoadState; onRetry: () => void }) {
-    if (state !== 'error') return null
-    return (
-      <div className="flex items-center gap-3 rounded-lg bg-red-50 border border-red-100 px-4 py-3">
-        <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" />
-        <p className="text-sm text-red-600 flex-1">فشل تحميل البيانات</p>
-        <button
-          onClick={onRetry}
-          className="text-xs font-medium text-red-700 underline underline-offset-2"
-        >
-          إعادة المحاولة
-        </button>
-      </div>
-    )
   }
 
   // New preview takes priority over the stored server URL
@@ -340,7 +356,7 @@ export default function SystemSettingsPage() {
             </Button>
           </div>
 
-          <SectionError state={walletLoad} onRetry={fetchWallet} />
+          <SectionError state={walletLoad} onRetry={() => { setWalletLoad('loading'); void fetchWallet() }} />
           <SectionLoader state={walletLoad} />
 
           {walletLoad !== 'loading' && walletLoad !== 'error' && (
@@ -375,7 +391,7 @@ export default function SystemSettingsPage() {
             </Button>
           </div>
 
-          <SectionError state={taxLoad} onRetry={fetchTax} />
+          <SectionError state={taxLoad} onRetry={() => { setTaxLoad('loading'); void fetchTax() }} />
           <SectionLoader state={taxLoad} />
 
           {taxLoad !== 'loading' && taxLoad !== 'error' && (
@@ -436,7 +452,7 @@ export default function SystemSettingsPage() {
             </Button>
           </div>
 
-          <SectionError state={brandLoad} onRetry={fetchStoreBrand} />
+          <SectionError state={brandLoad} onRetry={() => { setBrandLoad('loading'); void fetchStoreBrand() }} />
           <SectionLoader state={brandLoad} />
 
           {brandLoad !== 'loading' && brandLoad !== 'error' && (
@@ -579,7 +595,7 @@ export default function SystemSettingsPage() {
             <Button
               size="sm"
               onClick={handleSaveOto}
-              disabled={isSavingOto || otoLoad === 'loading'}
+              disabled={isSavingOto || otoLoad !== 'success' || (!otoHasKey && !otoApiKey.trim()) || !otoShippingAddress.trim() || (otoDirect && !otoPickup.trim())}
             >
               {isSavingOto
                 ? <Loader2 className="h-4 w-4 animate-spin ms-2" />
@@ -588,21 +604,41 @@ export default function SystemSettingsPage() {
             </Button>
           </div>
 
-          <SectionError state={otoLoad} onRetry={fetchOto} />
+          <SectionError state={otoLoad} onRetry={() => { setOtoLoad('loading'); void fetchOto() }} />
           <SectionLoader state={otoLoad} />
 
           {otoLoad !== 'loading' && otoLoad !== 'error' && (
             <div className="grid grid-cols-1 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="oto-api-key" className="text-sm text-slate-700">OTO API Key</Label>
+                <Label htmlFor="oto-api-key" className="text-sm text-slate-700">رمز التحديث من OTO</Label>
                 <Input
                   id="oto-api-key"
                   value={otoApiKey}
                   onChange={(e) => setOtoApiKey(e.target.value)}
-                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                  placeholder={otoHasKey ? 'محفوظ، اتركه فارغًا للاحتفاظ به' : 'Refresh Token'}
+                  autoComplete="new-password"
                   dir="ltr"
                   type="password"
                 />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="oto-secret">مفتاح توقيع إشعارات OTO</Label>
+                <Input id="oto-secret" type="password" dir="ltr" autoComplete="new-password"
+                  placeholder={otoHasSecret ? 'محفوظ، اتركه فارغًا للاحتفاظ به' : 'Webhook secret'}
+                  value={otoSecret} onChange={(event) => setOtoSecret(event.target.value)} />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <Label htmlFor="oto-direct">طلب إنشاء شحنة تلقائيًا مع الطلب</Label>
+                  <p className="mt-1 text-sm text-slate-600">فعّل الخيار فقط إذا لم تكن هناك قاعدة شحن تلقائية في حساب OTO.</p>
+                </div>
+                <Switch id="oto-direct" checked={otoDirect} onCheckedChange={setOtoDirect} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="oto-pickup">رمز موقع الاستلام في OTO</Label>
+                <Input id="oto-pickup" value={otoPickup} dir="ltr" maxLength={100} required={otoDirect}
+                  onChange={(event) => setOtoPickup(event.target.value)} />
+                {otoDirect && !otoPickup.trim() && <p className="text-sm text-red-600">أدخل رمز الموقع لتفعيل الشحن التلقائي.</p>}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="oto-address" className="text-sm text-slate-700">عنوان الشحن الافتراضي</Label>
@@ -636,7 +672,7 @@ export default function SystemSettingsPage() {
             </Button>
           </div>
 
-          <SectionError state={bankLoad} onRetry={fetchBankTransfer} />
+          <SectionError state={bankLoad} onRetry={() => { setBankLoad('loading'); void fetchBankTransfer() }} />
           <SectionLoader state={bankLoad} />
 
           {bankLoad !== 'loading' && bankLoad !== 'error' && (

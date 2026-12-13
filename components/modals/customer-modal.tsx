@@ -63,8 +63,8 @@ export function CustomerModal({ open, onOpenChange, initialData, onSave }: Custo
       onSave?.()
       onOpenChange(false)
       form.reset()
-    } catch (err: any) {
-      toast.error(err.message || 'حدث خطأ أثناء حفظ العميل')
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || 'حدث خطأ أثناء حفظ العميل')
     } finally {
       setIsLoading(false)
     }

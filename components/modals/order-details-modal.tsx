@@ -84,7 +84,13 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
   // Use full order if available, otherwise fall back to list-level order
   const displayOrder = fullOrder ?? order
   const status = selectedStatus ?? displayOrder.status
-  const allowed = fullOrder ? nextStatuses[fullOrder.status] ?? [] : []
+  const requiresPayment = displayOrder.paymentStatus !== 'paid' && (
+    displayOrder.paymentMethodCode === 'bank_transfer' ||
+    ['edfapay', 'tabby', 'moyasar'].includes(displayOrder.paymentGateway ?? '') ||
+    displayOrder.paymentStatus === 'refunded' || displayOrder.paymentStatus === 'failed'
+  )
+  const allowed = (fullOrder ? nextStatuses[fullOrder.status] ?? [] : [])
+    .filter((next) => !requiresPayment || next === 'cancelled')
   const timelineSteps = [
     { label: 'تم إنشاء الطلب', date: formatDate(displayOrder.createdAt), done: true },
     { label: 'تم تأكيد الدفع', date: displayOrder.paymentStatus === 'paid' ? 'تم الدفع' : '', done: displayOrder.paymentStatus === 'paid' },
@@ -139,6 +145,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
             }}>
               <SelectTrigger
                 aria-label="حالة الطلب"
+                title={requiresPayment ? 'يجب التحقق من السداد قبل تنفيذ الطلب' : undefined}
                 className="h-9 w-auto gap-1 px-2 text-xs sm:px-3"
                 style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
               >

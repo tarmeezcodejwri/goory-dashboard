@@ -22,7 +22,12 @@ interface CustomerDetailsModalProps {
   onSave?: () => void
 }
 
-export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: CustomerDetailsModalProps) {
+export function CustomerDetailsModal(props: CustomerDetailsModalProps) {
+  if (!props.open) return null
+  return <CustomerDetailsModalContent key={props.customer?.id ?? 'new'} {...props} />
+}
+
+function CustomerDetailsModalContent({ open, onOpenChange, customer, onSave }: CustomerDetailsModalProps) {
   const { toast } = useToast()
   const canEditWallet = useAuthStore((state) => state.admin?.permissions.includes('finance') ?? false)
   const [amount, setAmount] = useState('')
@@ -31,25 +36,26 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
   const [isSaving, setIsSaving] = useState(false)
   const [isToggling, setIsToggling] = useState(false)
   const [clientOrders, setClientOrders] = useState<Order[]>([])
-  const [isFetchingOrders, setIsFetchingOrders] = useState(false)
+  const [isFetchingOrders, setIsFetchingOrders] = useState(true)
 
+  const customerId = customer?.id
   // Fetch customer orders when modal opens
   useEffect(() => {
-    if (!open || !customer) return
+    if (!open || !customerId) return
     let cancelled = false
-    setIsFetchingOrders(true)
-    ClientService.getClientOrders(customer.id)
+    ClientService.getClientOrders(customerId)
       .then((res) => {
-        if (!cancelled && res.success && Array.isArray(res.data)) {
+        if (cancelled) return
+        if (res.success && Array.isArray(res.data)) {
           setClientOrders(res.data)
         } else {
           setClientOrders([])
         }
       })
-      .catch(() => setClientOrders([]))
+      .catch(() => { if (!cancelled) setClientOrders([]) })
       .finally(() => { if (!cancelled) setIsFetchingOrders(false) })
     return () => { cancelled = true }
-  }, [open, customer?.id])
+  }, [open, customerId])
 
   if (!customer) return null
 
@@ -237,7 +243,7 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
                   تعديل الرصيد
                 </p>
                 <div className="grid grid-cols-2 gap-2">
-                  <Select value={type} onValueChange={(v: any) => setType(v)}>
+                  <Select value={type} onValueChange={(v) => { if (v === 'credit' || v === 'debit') setType(v) }}>
                     <SelectTrigger className="h-9 text-[13px] text-right" style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}>
                       <SelectValue placeholder="نوع المعاملة" />
                     </SelectTrigger>
@@ -280,8 +286,8 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
                       setAmount('')
                       setDescription('')
                       onSave?.()
-                    } catch (err: any) {
-                      toast.error(err.message || 'فشل تعديل رصيد المحفظة')
+                    } catch (err) {
+                      toast.error((err instanceof Error && err.message) || 'فشل تعديل رصيد المحفظة')
                     } finally {
                       setIsSaving(false)
                     }
@@ -315,8 +321,8 @@ export function CustomerDetailsModal({ open, onOpenChange, customer, onSave }: C
                 await ClientService.toggleActive(customer.id)
                 toast.success('تم تغيير حالة العميل بنجاح')
                 onSave?.()
-              } catch (err: any) {
-                toast.error(err.message || 'فشل تغيير حالة العميل')
+              } catch (err) {
+                toast.error((err instanceof Error && err.message) || 'فشل تغيير حالة العميل')
               } finally {
                 setIsToggling(false)
               }

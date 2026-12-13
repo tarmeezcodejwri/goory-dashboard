@@ -21,7 +21,6 @@ import type {
   Review,
   Category,
   Term,
-  Invoice,
   Banner,
   PageContent,
   Notification,
@@ -391,7 +390,7 @@ export const ClientService = {
    * ⚠️ NOTE: GET /clients/abandoned-carts does NOT exist on backend.
    * This stub throws a clear error so the UI can handle it gracefully.
    */
-  async getAbandonedCarts(): Promise<ApiResponseEnvelope<any[]>> {
+  async getAbandonedCarts(): Promise<ApiResponseEnvelope<unknown[]>> {
     throw new Error(
       'نقطة نهاية السلات المتروكة غير متوفرة في الخادم حالياً. يرجى التواصل مع الفريق التقني.'
     );
@@ -507,7 +506,7 @@ export const ReviewService = {
 // 6. CATEGORIES SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const CategoryService = {
-  async getAll(): Promise<ApiResponseEnvelope<Category[]>> {
+  async getAll(): Promise<ApiResponseEnvelope<ReturnType<typeof mapCategory>[]>> {
     const res = await fetchAllPages('/categories?per_page=100');
     return {
       ...res,
@@ -516,8 +515,7 @@ export const CategoryService = {
   },
 
   async create(payload: FormData | Partial<Category>): Promise<ApiResponseEnvelope<Category>> {
-    let body: any;
-    let headers: any = {};
+    let body: string | FormData;
     if (payload instanceof FormData) {
       body = payload;
     } else {
@@ -532,14 +530,12 @@ export const CategoryService = {
     const res = await apiRequest<unknown>('/categories', {
       method: 'POST',
       body,
-      headers,
     });
     return { ...res, data: res.data ? mapCategory(res.data) : undefined };
   },
 
-  async update(id: string, payload: FormData | Partial<Category>): Promise<ApiResponseEnvelope<Category>> {
-    let body: any;
-    let headers: any = {};
+  async update(id: string, payload: FormData | (Partial<Category> & { isActive?: boolean; displayOrder?: number })): Promise<ApiResponseEnvelope<Category>> {
+    let body: string | FormData;
     if (payload instanceof FormData) {
       body = payload;
       // PUT requests with file upload inside FormData often need POST with _method=PUT in Laravel
@@ -549,7 +545,6 @@ export const CategoryService = {
       const res = await apiRequest<unknown>(`/categories/${id}`, {
         method: 'POST',
         body,
-        headers,
       });
       return { ...res, data: res.data ? mapCategory(res.data) : undefined };
     } else {
@@ -563,7 +558,6 @@ export const CategoryService = {
       const res = await apiRequest<unknown>(`/categories/${id}`, {
         method: 'PUT',
         body,
-        headers,
       });
       return { ...res, data: res.data ? mapCategory(res.data) : undefined };
     }
@@ -631,6 +625,14 @@ export const BrandService = {
 // ⚠️  IMPORTANT: There is NO /settings/shipping-zones endpoint — shipping zones are not
 // implemented.
 //
+interface OtoSettings {
+  shippingAddress: string;
+  hasApiKey: boolean;
+  hasWebhookSecret: boolean;
+  pickupLocationCode: string | null;
+  createShipment: boolean;
+}
+
 export const SettingsService = {
   // ── Wallet ──────────────────────────────────────────────────
   /** GET /settings/wallet → { id: number, is_active: boolean } */
@@ -735,18 +737,18 @@ export const SettingsService = {
 
   // ── OTO ─────────────────────────────────────────────────────
   /** GET /settings/oto */
-  async getOtoSettings(): Promise<
-    ApiResponseEnvelope<{ apiKey: string; shippingAddress: string }>
-  > {
-    return apiRequest<{ apiKey: string; shippingAddress: string }>('/settings/oto');
+  async getOtoSettings(): Promise<ApiResponseEnvelope<OtoSettings>> {
+    return apiRequest<OtoSettings>('/settings/oto');
   },
 
-  /** PUT /settings/oto */
   async updateOto(payload: {
-    apiKey: string;
+    apiKey?: string;
+    webhookSecret?: string;
     shippingAddress: string;
-  }): Promise<ApiResponseEnvelope<void>> {
-    return apiRequest<void>('/settings/oto', {
+    pickupLocationCode: string | null;
+    createShipment: boolean;
+  }): Promise<ApiResponseEnvelope<OtoSettings>> {
+    return apiRequest<OtoSettings>('/settings/oto', {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
@@ -840,6 +842,14 @@ export const BannerService = {
     };
   },
 
+  async reorder(ids: number[], previousIds: number[]): Promise<ApiResponseEnvelope<Banner[]>> {
+    const res = await apiRequest<unknown[]>('/banners/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ ids, previousIds }),
+    });
+    return { ...res, data: Array.isArray(res.data) ? res.data.map(mapBanner) : undefined };
+  },
+
   /** Create banner with image file upload (multipart/form-data) */
   async createFormData(fd: FormData): Promise<ApiResponseEnvelope<Banner>> {
     const res = await apiRequest<unknown>('/banners', {
@@ -865,7 +875,7 @@ export const BannerService = {
   },
 
   /** Toggle is_active or update sort_order without touching the image (JSON) */
-  async update(id: string, payload: Partial<Banner>): Promise<ApiResponseEnvelope<Banner>> {
+  async update(id: string, payload: Partial<Banner> & { isActive?: boolean }): Promise<ApiResponseEnvelope<Banner>> {
     const res = await apiRequest<unknown>(`/banners/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),

@@ -94,6 +94,12 @@ export interface Product {
 export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled'
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded'
 
+export interface OrderPaymentSummary {
+  paidOrderValue: number
+  gatewayRefundsOnPaidOrders: number
+  netPaidOrderValue: number
+}
+
 export interface OrderItem {
   id: string
   productId: string
@@ -179,6 +185,7 @@ export interface OrderPaymentProof {
 }
 
 export interface OrderShipment {
+  canCancel?: boolean
   otoShipmentId?: string
   trackingNumber?: string
   carrier?: string

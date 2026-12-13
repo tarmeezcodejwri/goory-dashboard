@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -55,25 +55,30 @@ interface BannerModalProps {
   onSave?: () => void
 }
 
-export function BannerModal({ open, onOpenChange, initialData, onSave }: BannerModalProps) {
+export function BannerModal(props: BannerModalProps) {
+  if (!props.open) return null
+  return <BannerModalContent key={props.initialData?.id ?? 'new'} {...props} />
+}
+
+function BannerModalContent({ open, onOpenChange, initialData, onSave }: BannerModalProps) {
   const { toast }     = useToast()
   const isEdit        = Boolean(initialData?.id)
   const inputRef      = useRef<HTMLInputElement>(null)
 
   const [imageFile,    setImageFile]    = useState<File | null>(null)
-  const [imagePreview, setImagePreview] = useState<string>('')
+  const [imagePreview, setImagePreview] = useState<string>(initialData?.image ?? '')
   const [imageError,   setImageError]   = useState<string>('')
   const [isLoading,    setIsLoading]    = useState(false)
 
   const form = useForm<BannerFormData>({
     resolver: zodResolver(bannerSchema),
     defaultValues: {
-      placement:  'home_slider',
-      link_type:  'none',
-      link_id:    '',
-      link:       '',
-      sort_order: 0,
-      is_active:  true,
+      placement:  initialData?.placement  ?? 'home_slider',
+      link_type:  initialData?.linkType   ?? 'none',
+      link_id:    initialData?.linkId     ?? '',
+      link:       initialData?.link       ?? '',
+      sort_order: initialData?.order      ?? 0,
+      is_active:  initialData?.status     === 'active' ? true : (initialData?.id ? false : true),
       start_date: '',
       end_date:   '',
     },
@@ -81,25 +86,6 @@ export function BannerModal({ open, onOpenChange, initialData, onSave }: BannerM
 
   const linkType = useWatch({ control: form.control, name: 'link_type' })
 
-  // ── Reset form when modal opens/data changes ──────────────────────────────
-  useEffect(() => {
-    if (open) {
-      form.reset({
-        placement:  initialData?.placement  ?? 'home_slider',
-        link_type:  initialData?.linkType   ?? 'none',
-        link_id:    initialData?.linkId     ?? '',
-        link:       initialData?.link       ?? '',
-        sort_order: initialData?.order      ?? 0,
-        is_active:  initialData?.status     === 'active' ? true : (initialData?.id ? false : true),
-        start_date: '',
-        end_date:   '',
-      })
-      setImageFile(null)
-      setImageError('')
-      // Show existing image preview in edit mode
-      setImagePreview(initialData?.image ?? '')
-    }
-  }, [open, initialData])
 
   // ── Image Selection ───────────────────────────────────────────────────────
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -167,8 +153,8 @@ export function BannerModal({ open, onOpenChange, initialData, onSave }: BannerM
 
       onSave?.()
       onOpenChange(false)
-    } catch (err: any) {
-      toast.error(err.message || 'حدث خطأ أثناء حفظ البانر')
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || 'حدث خطأ أثناء حفظ البانر')
     } finally {
       setIsLoading(false)
     }

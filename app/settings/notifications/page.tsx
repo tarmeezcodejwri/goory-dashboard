@@ -98,7 +98,6 @@ export default function NotificationsPage() {
   const [notificationModalOpen, setNotificationModalOpen] = useState(false)
 
   const fetchNotifications = useCallback(async () => {
-    setIsLoading(true)
     try {
       const res = await NotificationService.getAll()
       if (res.success && res.data) {
@@ -107,16 +106,22 @@ export default function NotificationsPage() {
         setNotifications([])
         toast.error('فشل تحميل الإشعارات', res.message || 'حدث خطأ في استجابة الخادم')
       }
-    } catch (err: any) {
+    } catch (err) {
       setNotifications([])
-      toast.error('خطأ أثناء تحميل الإشعارات', err.message || 'يرجى التحقق من اتصالك بالإنترنت')
+      toast.error('خطأ أثناء تحميل الإشعارات', (err instanceof Error && err.message) || 'يرجى التحقق من اتصالك بالإنترنت')
     } finally {
       setIsLoading(false)
     }
   }, [toast])
 
   useEffect(() => {
-    fetchNotifications()
+    // Skip the first mount if React immediately discards it.
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      void fetchNotifications()
+    })
+    return () => { active = false }
   }, [fetchNotifications])
 
   const openAddModal = () => {

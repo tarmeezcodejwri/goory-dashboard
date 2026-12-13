@@ -89,10 +89,10 @@ export function NotificationModal({ open, onOpenChange, initialData, onSave }: N
       onSave?.(data)
       onOpenChange(false)
       form.reset()
-    } catch (err: any) {
+    } catch (err) {
       toast.error(
         'فشل في إرسال الإشعار',
-        err.message || 'يرجى التحقق من البيانات والمحاولة مرة أخرى'
+        (err instanceof Error && err.message) || 'يرجى التحقق من البيانات والمحاولة مرة أخرى'
       )
     } finally {
       setIsLoading(false)
