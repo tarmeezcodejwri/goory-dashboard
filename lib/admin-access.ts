@@ -7,7 +7,7 @@ export const ADMIN_ROLES = {
 export type AdminRole = keyof typeof ADMIN_ROLES
 export type AdminPermission =
   | 'dashboard' | 'orders' | 'catalog' | 'catalog.write' | 'clients'
-  | 'marketing' | 'settings' | 'finance' | 'staff'
+  | 'contact' | 'marketing' | 'settings' | 'finance' | 'staff'
 
 export interface AdminUser {
   id: number
@@ -25,6 +25,7 @@ const PAGE_PERMISSIONS: Record<string, AdminPermission> = {
   '/products': 'catalog',
   '/collections': 'catalog',
   '/carriers': 'catalog',
+  '/contact': 'contact',
   '/customers': 'clients',
   '/coupons': 'marketing',
   '/reviews': 'marketing',

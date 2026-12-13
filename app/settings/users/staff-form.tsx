@@ -16,7 +16,7 @@ import { useAuthStore } from '@/store/auth-store'
 const ROLE_DESCRIPTIONS: Record<AdminRole, string> = {
   manager: 'يدير جميع الأقسام، بما فيها الإعدادات والمالية وحسابات المستخدمين.',
   editor: 'يدير الطلبات والمنتجات والعملاء والتسويق.',
-  support: 'يتابع الطلبات والعملاء ويعرض المنتجات.',
+  support: 'يتابع الطلبات والعملاء ورسائل التواصل ويعرض المنتجات.',
 }
 
 const SELECT_CLASS = 'h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'

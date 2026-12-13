@@ -124,6 +124,7 @@ export default function StaticPagesSettingsPage() {
             {current.pages?.map((page) => (
               <div
                 key={page.id}
+                id={page.slug}
                 className="flex min-h-[55px] flex-wrap items-center justify-between gap-3 rounded-xl border border-goory-border bg-white px-3 py-2.5 sm:flex-nowrap"
               >
                 {/* Right Side (Info Group) */}
@@ -140,6 +141,9 @@ export default function StaticPagesSettingsPage() {
                     </span>
                     <span className="block text-[10px] leading-[15px] text-goory-muted">
                       <bdi>{page.slug}</bdi>
+                      <span className={page.visible ? 'ms-2 text-emerald-700' : 'ms-2 text-amber-700'}>
+                        {page.visible ? 'منشورة' : 'مسودة غير منشورة'}
+                      </span>
                     </span>
                   </div>
                 </div>

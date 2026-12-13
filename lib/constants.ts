@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, ShoppingCart, Package, Users,
   Ticket, Star, DollarSign, BarChart3,
-  AlignJustify, BookOpen, Settings, Bell,
+  AlignJustify, Inbox, Settings, Bell,
   Image, FileText, FolderHeart, Megaphone,
   Monitor, Shield, MapPin, Undo2,
   Layers, RadioTower, LayoutList, CreditCard,
@@ -33,6 +33,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
       { href: '/products', label: 'المنتجات', icon: Package },
       { href: '/collections', label: 'المجموعات', icon: Layers },
       { href: '/carriers', label: 'شركات الاتصالات', icon: RadioTower },
+      { href: '/contact', label: 'تواصل معنا', icon: Inbox },
       { href: '/customers', label: 'العملاء', icon: Users },
       
     ],
@@ -42,7 +43,6 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     links: [
       { href: '/settings/sidebar', label: 'القائمة الجانبية', icon: AlignJustify },
       { href: '/settings/pages', label: 'الصفحات الثابتة', icon: FileText },
-      // { href: '/settings/terms', label: 'المصطلحات الثابتة', icon: BookOpen },
       { href: '/settings/home-sections', label: 'أقسام الصفحة الرئيسية', icon: LayoutList },
       { href: '/settings/banners', label: 'التحكم بالبنرات', icon: Image },
       { href: '/settings/popups', label: 'النوافذ المنبثقة', icon: Megaphone },

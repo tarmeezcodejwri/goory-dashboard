@@ -136,7 +136,7 @@ export default function SystemSettingsPage() {
       if (res.success && res.data) {
         setStoreName(res.data.name ?? '')
         setStoreEmail(res.data.email ?? '')
-        setStorePhone(res.data.phone ?? '')
+        setStorePhone(res.data.phone || '+966 56 909 9487')
         setStoreMetaDesc(res.data.metaDescription ?? '')
         // API returns logo_url which camelCase-converts to logoUrl
         setCurrentLogoUrl(res.data.logoUrl ?? null)
@@ -263,17 +263,14 @@ export default function SystemSettingsPage() {
       await SettingsService.updateStoreBrand({
         name: storeName,
         email: storeEmail || null,
-        phone: storePhone || null,
+        phone: storePhone.trim() || null,
         metaDescription: storeMetaDesc || null,
         // Only include logo when a new file is selected
         ...(logoFile ? { logo: logoFile } : {}),
       })
       toast.success('تم حفظ بيانات المتجر بنجاح')
-      // Refresh so we get the new logo_url from the server
-      if (logoFile) {
-        clearLogoSelection()
-        fetchStoreBrand()
-      }
+      if (logoFile) clearLogoSelection()
+      await fetchStoreBrand()
     } catch (err) {
       toast.error('فشل حفظ بيانات المتجر', (err instanceof Error && err.message) || 'يرجى المحاولة مرة أخرى')
     } finally {
@@ -558,12 +555,13 @@ export default function SystemSettingsPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="store-phone" className="text-sm text-slate-700">رقم الهاتف</Label>
+                  <Label htmlFor="store-phone" className="text-sm text-slate-700">رقم خدمة العملاء في المتجر</Label>
                   <Input
                     id="store-phone"
                     value={storePhone}
                     onChange={(e) => setStorePhone(e.target.value)}
-                    placeholder="+966 5x xxx xxxx"
+                    type="tel"
+                    placeholder="+966 56 909 9487"
                     dir="ltr"
                   />
                 </div>

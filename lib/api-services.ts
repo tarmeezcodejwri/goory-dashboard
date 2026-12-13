@@ -720,12 +720,13 @@ export const SettingsService = {
     if (payload.logo instanceof File) {
       const form = new FormData();
       if (payload.name) form.append('name', payload.name);
+      form.append('_method', 'PUT');
       form.append('logo', payload.logo);
       if (payload.metaDescription) form.append('meta_description', payload.metaDescription);
       if (payload.email) form.append('email', payload.email);
-      if (payload.phone) form.append('phone', payload.phone);
+      form.append('phone', payload.phone ?? '');
       return apiRequest<void>('/settings/store-brand', {
-        method: 'PUT',
+        method: 'POST',
         body: form,
       });
     }
