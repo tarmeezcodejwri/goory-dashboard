@@ -2,7 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect, type DragEvent } from 'react'
 import { type ColumnDef, type OnChangeFn, type SortingState } from '@tanstack/react-table'
-import { Plus, Upload, Folder, Tag, GripVertical, Smartphone, FileText, Loader2 } from 'lucide-react'
+import { Plus, Upload, Folder, Tag, GripVertical, Trash2, Loader2 } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { PageHeader } from '@/components/layout/page-header'
 import { DataTable } from '@/components/tables/data-table'
@@ -23,47 +23,7 @@ import { usePaginatedList } from '@/hooks/use-paginated-list'
 import { useAuthStore } from '@/store/auth-store'
 import type { Product, Brand } from '@/types'
 
-// ============ Types ============
-interface Category {
-  id: string
-  name: string
-  iconType: 'phone' | 'file'
-  enabled: boolean
-}
-
-// ============ Components ============
-
-// Toggle Switch
-function ToggleSwitch({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      onClick={() => onChange(!checked)}
-      className="relative inline-flex h-5 w-9 items-center rounded-full transition-colors"
-      style={{ backgroundColor: checked ? '#1B2A8C' : '#CBD5E1' }}
-    >
-      <span
-        className="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
-        style={{ transform: checked ? 'translateX(-18px)' : 'translateX(2px)' }}
-      />
-    </button>
-  )
-}
-
-// Icon Box
-function IconBox({ type }: { type: 'phone' | 'file' }) {
-  return (
-    <div
-      className="flex h-10 w-10 items-center justify-center rounded-lg"
-      style={{ backgroundColor: '#EEF1FF' }}
-    >
-      {type === 'phone' ? (
-        <Smartphone className="h-5 w-5" style={{ color: '#1B2A8C' }} />
-      ) : (
-        <FileText className="h-5 w-5" style={{ color: '#1B2A8C' }} />
-      )}
-    </div>
-  )
-}
+import { categoryRows, productCategories, type CategoryRow } from '@/lib/category-tree'
 
 export default function ProductsPage() {
   const { toast } = useToast()
@@ -75,7 +35,9 @@ export default function ProductsPage() {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [savingProductChannels, setSavingProductChannels] = useState<string[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
+  const [categories, setCategories] = useState<CategoryRow[]>([])
+  const [savingCategory, setSavingCategory] = useState(false)
+  const [categoryToDelete, setCategoryToDelete] = useState<CategoryRow | null>(null)
   const dragItem = useRef<number | null>(null)
   const dragOverItem = useRef<number | null>(null)
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
@@ -108,13 +70,7 @@ export default function ProductsPage() {
     try {
       const res = await CategoryService.getAll()
       if (res.success && res.data) {
-        const mapped = res.data.map((c) => ({
-          id: c.id,
-          name: c.name,                      // already mapped to nameAr by mapCategory
-          iconType: c.iconType ?? 'file',    // set by mapCategory based on productType
-          enabled: c.isActive !== false,     // mapCategory sets isActive from API's is_active
-        }))
-        setCategories(mapped)
+        setCategories(categoryRows(res.data))
       } else {
         setCategories([])
         toast.error('فشل في تحميل الفئات', res.message || 'حدث خطأ في استجابة الخادم')
@@ -191,23 +147,18 @@ export default function ProductsPage() {
     return () => { active = false }
   }, [fetchCategories, fetchBrands])
 
-  const toggleCategory = async (id: string) => {
-    const cat = categories.find((c) => c.id === id)
-    if (!cat) return
-    const nextState = !cat.enabled
-
-    setCategories((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, enabled: nextState } : c))
-    )
-
+  const saveCategory = async (write: () => Promise<unknown>, message: string) => {
+    if (!canEditProducts || savingCategory) return
+    setSavingCategory(true)
     try {
-      await CategoryService.update(id, { isActive: nextState })
-      toast.success('تم تحديث حالة الفئة بنجاح')
-    } catch {
-      setCategories((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, enabled: !nextState } : c))
-      )
-      toast.error('فشل تحديث حالة الفئة')
+      await write()
+      toast.success(message)
+    } catch (error) {
+      toast.error('تعذر حفظ الفئات', error instanceof ApiError ? error.message : 'حاول مرة أخرى')
+    } finally {
+      setCategoryToDelete(null)
+      await fetchCategories()
+      setSavingCategory(false)
     }
   }
 
@@ -226,38 +177,22 @@ export default function ProductsPage() {
     e.dataTransfer.dropEffect = 'move'
   }, [])
 
-  const handleDrop = useCallback(() => {
+  const handleDrop = () => {
     const from = dragItem.current
     const to = dragOverItem.current
     if (from === null || to === null || from === to) return
-
-    const fromIdx = from
-    const toIdx = to
-
-    setCategories((prev) => {
-      const updated = [...prev]
-      const [draggedCategory] = updated.splice(fromIdx, 1)
-      updated.splice(toIdx, 0, draggedCategory)
-
-      // تحديث ترتيب العرض في الخادم لكل الفئات المتأثرة
-      Promise.all(
-        updated.map((c, idx) => 
-          CategoryService.update(c.id, { displayOrder: idx })
-        )
-      ).then(() => {
-        toast.success('تم تحديث ترتيب الفئات بنجاح')
-      }).catch(() => {
-        toast.error('حدث خطأ أثناء حفظ الترتيب الجديد')
-      })
-
-      return updated
-    })
-
-    dragItem.current = null
-    dragOverItem.current = null
-    setDraggingIndex(null)
-    setDragOverIndex(null)
-  }, [toast])
+    const source = categories[from]
+    const target = categories[to]
+    if (source.parentId !== target.parentId) {
+      toast.error('رتّب الفئات داخل الأب نفسه، أو غيّر التصنيف الأب من التعديل')
+      return
+    }
+    const ids = categories.filter(row => row.parentId === source.parentId).map(row => row.id)
+    const destination = ids.indexOf(target.id)
+    ids.splice(ids.indexOf(source.id), 1)
+    ids.splice(destination, 0, source.id)
+    void saveCategory(() => CategoryService.reorder(ids), 'تم تحديث ترتيب الفئات')
+  }
 
   const handleDragEnd = useCallback(() => {
     dragItem.current = null
@@ -461,7 +396,7 @@ export default function ProductsPage() {
                   إدارة الفئات
                 </h2>
                 {canEditProducts && <span className="text-[12px]" style={{ color: '#6A7282' }}>
-                  (قابلة للسحب)
+                  (اسحب للترتيب داخل نفس المستوى)
                 </span>}
               </div>
               {canEditProducts && <div className="flex items-center gap-2">
@@ -485,52 +420,56 @@ export default function ProductsPage() {
                 return (
                   <div
                     key={category.id}
-                    draggable={canEditProducts}
+                    draggable={canEditProducts && !savingCategory}
                     onDragStart={canEditProducts ? () => handleDragStart(index) : undefined}
                     onDragEnter={() => handleDragEnter(index)}
                     onDragOver={handleDragOver}
                     onDrop={handleDrop}
                     onDragEnd={handleDragEnd}
                     className={[
-                      'flex items-center justify-between rounded-xl border px-4 py-3 transition-all duration-200',
+                      'flex items-center justify-between gap-2 rounded-xl border px-2 py-3 sm:px-4 transition-colors',
                       isDragging ? 'opacity-40 border-[#1B2A8C] shadow-lg scale-[0.98]' : '',
                       isDragOver ? 'border-[#1B2A8C] border-2 shadow-md bg-blue-50/30' : '',
                       !isDragging && !isDragOver ? 'border-[#E2E4E9]' : '',
                     ].join(' ')}
-                    style={{ backgroundColor: '#FFFFFF' }}
+                    style={{ marginInlineStart: `calc(${category.ancestors.length} * clamp(10px, 3vw, 32px))` }}
                   >
-                    <div className="flex items-center gap-3">
-                      {canEditProducts && <GripVertical className="h-5 w-5 cursor-grab" style={{ color: '#CBD5E1' }} />}
-                      <IconBox type={category.iconType} />
-                      <span className="text-[14px] font-medium" style={{ color: '#000000' }}>
-                        {category.name}
-                      </span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      {canEditProducts && <GripVertical className="hidden h-5 w-5 shrink-0 cursor-grab text-slate-400 sm:block" />}
+                      {category.ancestors.length > 0
+                        ? <span aria-hidden className="h-3 w-3 shrink-0 rounded-br-md border-b-2 border-r-2 border-[#aab5ec]" />
+                        : <Folder className="hidden h-5 w-5 shrink-0 text-[#1B2A8C] sm:block" />}
+                      <div className="min-w-0">
+                        <span className="block break-words text-[13px] font-medium sm:text-sm">{category.name}</span>
+                        {!category.visible && (
+                          <span className="text-[11px] text-slate-500">{category.isActive ? 'الأب مخفي' : 'مخفي'}</span>
+                        )}
+                      </div>
                     </div>
-                    {canEditProducts && <div className="flex items-center gap-3">
+                    {canEditProducts && <div className="flex shrink-0 items-center gap-1 sm:gap-3">
                       <button
-                        onClick={async () => {
-                          try {
-                            const res = await CategoryService.getAll()
-                            const fullCat = res.data?.find((c) => c.id === category.id)
-                            setSelectedCategory(fullCat || category)
-                            setCategoryModalOpen(true)
-                          } catch {
-                            setSelectedCategory(category)
-                            setCategoryModalOpen(true)
-                          }
+                        disabled={savingCategory}
+                        aria-label={`تعديل ${category.path}`}
+                        onClick={() => {
+                          setSelectedCategory(category)
+                          setCategoryModalOpen(true)
                         }}
-                        className="rounded-lg border px-3 py-1.5 text-[11px] font-normal"
-                        style={{
-                          borderColor: '#1B2A8C',
-                          color: '#1B2A8C',
-                          backgroundColor: '#FFFFFF',
-                        }}
+                        className="min-h-9 rounded-lg border border-[#1B2A8C] px-2 text-xs text-[#1B2A8C] hover:bg-indigo-50 sm:px-3"
                       >
                         تعديل
                       </button>
-                      <ToggleSwitch
-                        checked={category.enabled}
-                        onChange={() => toggleCategory(category.id)}
+                      <button aria-label={`حذف ${category.path}`} disabled={savingCategory}
+                        onClick={() => setCategoryToDelete(category)}
+                        className="grid h-9 w-8 place-items-center rounded-lg text-red-600 hover:bg-red-50">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                      <Switch
+                        aria-label={`تفعيل ${category.path}`}
+                        checked={category.isActive}
+                        disabled={savingCategory}
+                        onCheckedChange={(isActive) => void saveCategory(
+                          () => CategoryService.update(category.id, { isActive }), 'تم تحديث حالة الفئة'
+                        )}
                       />
                     </div>}
                   </div>
@@ -609,7 +548,7 @@ export default function ProductsPage() {
             onOpenChange={(open: boolean) => { setProductModalOpen(open); if (!open) setSelectedProduct(null) }}
             initialData={selectedProduct ?? undefined}
             onSave={fetchProducts}
-            externalCategories={categories.map((c) => ({ id: c.id, name: c.name }))}
+            externalCategories={productCategories(categories)}
           />}
           <ProductDetailsModal
             open={detailsModalOpen}
@@ -635,14 +574,25 @@ export default function ProductsPage() {
               setSelectedProduct(null)
             }}
           />
+          <DeleteConfirmModal
+            open={!!categoryToDelete}
+            onOpenChange={open => { if (!open) setCategoryToDelete(null) }}
+            title="حذف التصنيف"
+            itemName={categoryToDelete?.path ?? ''}
+            isLoading={savingCategory}
+            onConfirm={() => {
+              if (categoryToDelete) void saveCategory(() => CategoryService.delete(categoryToDelete.id), 'تم حذف التصنيف')
+            }}
+          />
           <CategoryModal
+            rows={categories}
             open={categoryModalOpen}
             onOpenChange={(open: boolean) => {
               setCategoryModalOpen(open)
               if (!open) setSelectedCategory(undefined)
             }}
             initialData={selectedCategory ?? undefined}
-            onSave={fetchCategories}
+            onSave={async () => { await fetchCategories(); fetchProducts() }}
           />
           {brandModalOpen && <BrandModal
             key={selectedBrand?.id ?? 'new'}

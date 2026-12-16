@@ -295,6 +295,9 @@ export interface Review {
 
 // ─── Category ────────────────────────────────────────────────
 export interface Category {
+  parentId?: string | null
+  nameAr?: string
+  nameEn?: string
   id: string
   name: string
   description: string

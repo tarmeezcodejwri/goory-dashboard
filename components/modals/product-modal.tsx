@@ -16,6 +16,7 @@ import { useToast } from '@/hooks/use-toast'
 import RyalIcon from '@/components/shared/RyalIcon'
 import type { Product } from '@/types'
 import { SimPlanFields, simPlanForm, simPlanPayload } from '@/components/modals/sim-plan-fields'
+import { categoryRows, productCategories } from '@/lib/category-tree'
 import { ProductService, CategoryService, BrandService } from '@/lib/api-services'
 import { SimPlanService } from '@/lib/storefront-service'
 import { ApiError } from '@/lib/api-client'
@@ -309,7 +310,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
     let active = true
     if (!hasExternalCategories) {
       void CategoryService.getAll().then((res) => {
-        if (active && res.success && res.data) setLoadedCategories(res.data)
+        if (active && res.success && res.data) setLoadedCategories(productCategories(categoryRows(res.data)))
       }).catch(() => {})
     }
     void BrandService.getAll().then((res) => {
@@ -786,7 +787,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                 {/* Product Classification */}
                 <div>
                   <p style={sectionTitle}>تصنيف المنتج</p>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     {/* Product Type */}
                     <FormField
                       control={form.control}
@@ -823,13 +824,13 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                       render={({ field }) => {
                         const selectedCat = categories.find((c) => String(c.id) === String(field.value))
                         return (
-                          <FormItem>
+                          <FormItem className="col-span-2 row-start-2 min-w-0">
                             <label style={{ ...fieldLabel, fontSize: '11px' }}>
                               الفئة <span style={{ color: '#EF4444' }}>*</span>
                             </label>
                             <Select value={field.value} onValueChange={field.onChange}>
                               <SelectTrigger className="w-full text-right" style={{ ...fieldInput, paddingLeft: '8px', paddingRight: '12px' }} dir="rtl">
-                                <SelectValue placeholder="اختر الفئة">{selectedCat ? selectedCat.name : 'اختر الفئة'}</SelectValue>
+                                <SelectValue title={selectedCat?.name} placeholder="اختر الفئة">{selectedCat ? selectedCat.name : 'اختر الفئة'}</SelectValue>
                               </SelectTrigger>
                               <SelectContent dir="rtl">
                                 {categories.map((c) => (

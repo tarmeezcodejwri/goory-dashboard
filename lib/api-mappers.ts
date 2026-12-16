@@ -310,6 +310,9 @@ export function mapCategory(raw: any): Category & { isActive: boolean; iconType:
   return {
     id: str(raw.id),
     name: str(raw.nameAr) || str(raw.nameEn) || str(raw.name) || '',
+    nameAr: str(raw.nameAr),
+    nameEn: str(raw.nameEn),
+    parentId: raw.parentId == null ? null : str(raw.parentId),
     description: str(raw.description ?? ''),
     image: str(raw.imageUrl ?? raw.image ?? ''),
     order: num(raw.displayOrder ?? raw.order ?? 0),

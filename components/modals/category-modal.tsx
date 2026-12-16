@@ -5,12 +5,13 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { X, ImageIcon } from 'lucide-react'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Form, FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
+import { parentOptions, type CategoryRow } from '@/lib/category-tree'
 import type { Category } from '@/types'
 import { ApiError } from '@/lib/api-client'
 import { CategoryService } from '@/lib/api-services'
@@ -20,11 +21,13 @@ const categorySchema = z.object({
   nameEn: z.string().min(2, 'اسم التصنيف (بالإنجليزي) مطلوب'),
   order: z.number().int().min(0, 'الترتيب يجب أن يكون 0 أو أكثر'),
   isActive: z.boolean(),
+  parentId: z.string(),
 })
 
 type CategoryFormData = z.infer<typeof categorySchema>
 
 interface CategoryModalProps {
+  rows: CategoryRow[]
   open: boolean
   onOpenChange: (open: boolean) => void
   initialData?: Partial<Category> & { isActive?: boolean; nameAr?: string; nameEn?: string }
@@ -53,7 +56,7 @@ export function CategoryModal(props: CategoryModalProps) {
   return <CategoryModalContent key={props.initialData?.id ?? 'new'} {...props} />
 }
 
-function CategoryModalContent({ open, onOpenChange, initialData, onSave }: CategoryModalProps) {
+function CategoryModalContent({ open, onOpenChange, initialData, onSave, rows }: CategoryModalProps) {
   const { toast } = useToast()
   const [isLoading, setIsLoading] = useState(false)
   const [mediaPreview, setMediaPreview] = useState<string | null>(initialData?.image || null)
@@ -64,6 +67,7 @@ function CategoryModalContent({ open, onOpenChange, initialData, onSave }: Categ
     defaultValues: {
       nameAr: initialData?.nameAr || initialData?.name || '',
       nameEn: initialData?.nameEn || initialData?.name || '',
+      parentId: initialData?.parentId ?? '',
       order: initialData?.order ?? 0,
       isActive: initialData?.isActive !== false,
     },
@@ -75,6 +79,7 @@ function CategoryModalContent({ open, onOpenChange, initialData, onSave }: Categ
     try {
       const fd = new FormData()
       fd.append('name_ar', data.nameAr)
+      fd.append('parent_id', data.parentId)
       fd.append('name_en', data.nameEn)
       fd.append('display_order', String(data.order))
       fd.append('is_active', data.isActive ? '1' : '0')
@@ -114,7 +119,7 @@ function CategoryModalContent({ open, onOpenChange, initialData, onSave }: Categ
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="p-0 overflow-hidden gap-0 flex flex-col"
+        className="max-h-[92dvh] p-0 overflow-hidden gap-0 flex flex-col"
         style={{
           maxWidth: '480px',
           width: '95vw',
@@ -135,9 +140,9 @@ function CategoryModalContent({ open, onOpenChange, initialData, onSave }: Categ
           >
             <X className="h-4 w-4" style={{ color: '#9CA3AF' }} />
           </button>
-          <span className="text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
+          <DialogTitle className="text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
             {initialData?.id ? 'تعديل التصنيف' : 'إضافة تصنيف'}
-          </span>
+          </DialogTitle>
         </div>
 
         <Form {...form}>
@@ -176,6 +181,24 @@ function CategoryModalContent({ open, onOpenChange, initialData, onSave }: Categ
                         style={{ ...fieldInput, direction: 'ltr', textAlign: 'left' }}
                       />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="parentId"
+                render={({ field }) => (
+                  <FormItem>
+                    <label htmlFor="category-parent" style={fieldLabel}>التصنيف الأب</label>
+                    <select id="category-parent" {...field} className="w-full bg-white px-3" style={fieldInput}>
+                      <option value="">تصنيف رئيسي</option>
+                      {parentOptions(rows, initialData?.id).map(row => (
+                        <option key={row.id} value={row.id}>{row.path}{row.visible ? '' : ' (مخفي)'}</option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-slate-500">حتى ثلاثة مستويات. إخفاء الأب يخفي فروعه من قائمة المتجر.</p>
                     <FormMessage />
                   </FormItem>
                 )}

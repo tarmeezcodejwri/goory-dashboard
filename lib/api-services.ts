@@ -506,6 +506,10 @@ export const ReviewService = {
 // 6. CATEGORIES SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const CategoryService = {
+  async reorder(ids: string[]): Promise<ApiResponseEnvelope<void>> {
+    return apiRequest<void>('/categories/reorder', { method: 'PUT', body: JSON.stringify({ ids }) });
+  },
+
   async getAll(): Promise<ApiResponseEnvelope<ReturnType<typeof mapCategory>[]>> {
     const res = await fetchAllPages('/categories?per_page=100');
     return {
