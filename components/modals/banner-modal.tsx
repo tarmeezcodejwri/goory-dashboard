@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X, ImageIcon, Upload, Trash2 } from 'lucide-react'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { X, Monitor, Smartphone, ImageIcon, Upload, Trash2 } from 'lucide-react'
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Form, FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
@@ -84,6 +84,14 @@ function BannerModalContent({ open, onOpenChange, initialData, onSave }: BannerM
     },
   })
 
+  const placement = useWatch({ control: form.control, name: 'placement' })
+  const slider = placement === 'home_slider'
+  const [mobile, setMobile] = useState(false)
+  const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null)
+  useEffect(() => () => {
+    if (imagePreview.startsWith('blob:')) URL.revokeObjectURL(imagePreview)
+  }, [imagePreview])
+
   const linkType = useWatch({ control: form.control, name: 'link_type' })
 
 
@@ -91,6 +99,7 @@ function BannerModalContent({ open, onOpenChange, initialData, onSave }: BannerM
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    e.target.value = ''
 
     setImageError('')
 
@@ -103,13 +112,13 @@ function BannerModalContent({ open, onOpenChange, initialData, onSave }: BannerM
       return
     }
 
+    setDimensions(null)
     setImageFile(file)
     setImagePreview(URL.createObjectURL(file))
-    // Reset input so same file can be re-selected
-    if (inputRef.current) inputRef.current.value = ''
   }
 
   const clearImage = () => {
+    setDimensions(null)
     setImageFile(null)
     setImagePreview(isEdit ? (initialData?.image ?? '') : '')
     setImageError('')
@@ -167,6 +176,7 @@ function BannerModalContent({ open, onOpenChange, initialData, onSave }: BannerM
         showCloseButton={false}
         className="p-0 overflow-hidden gap-0 flex flex-col"
         style={{
+          maxHeight: '92dvh',
           maxWidth: '520px',
           width: '95vw',
           borderRadius: '16px',
@@ -181,21 +191,22 @@ function BannerModalContent({ open, onOpenChange, initialData, onSave }: BannerM
         >
           <button
             type="button"
+            aria-label="إغلاق"
             onClick={() => onOpenChange(false)}
             className="flex items-center justify-center w-7 h-7 rounded-md hover:bg-slate-100 transition-colors"
           >
             <X className="h-4 w-4" style={{ color: '#9CA3AF' }} />
           </button>
-          <span className="text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
+          <DialogTitle className="text-[16px] font-bold" style={{ color: '#1B2A8C' }}>
             {isEdit ? 'تعديل البانر' : 'إضافة بانر جديد'}
-          </span>
+          </DialogTitle>
         </div>
 
         {/* ── Body ── */}
         <Form {...form}>
           <form
             onSubmit={form.handleSubmit(onSubmit)}
-            className="flex flex-col flex-1 overflow-hidden"
+            className="flex min-h-0 flex-col flex-1 overflow-hidden"
           >
             <div className="px-5 py-5 space-y-4 overflow-y-auto flex-1">
 
@@ -204,6 +215,11 @@ function BannerModalContent({ open, onOpenChange, initialData, onSave }: BannerM
                 <div className="text-[12px] font-medium text-right" style={{ color: '#6A7282' }}>
                   صورة البانر {!isEdit && <span style={{ color: '#962616' }}>*</span>}
                 </div>
+
+                <DialogDescription className="text-xs leading-5 text-slate-600">
+                  {slider ? <>المقاس المقترح <bdi dir="ltr">1920 × 1136</bdi> بكسل. تظهر الصورة كاملة وقد تبقى هوامش إذا اختلفت النسبة.</>
+                    : 'بانر فاصل بين الأقسام. يُعرض بأبعاد الصورة الأصلية دون قصّ.'}
+                </DialogDescription>
 
                 {/* Hidden file input */}
                 <input
@@ -215,16 +231,29 @@ function BannerModalContent({ open, onOpenChange, initialData, onSave }: BannerM
                 />
 
                 {imagePreview ? (
-                  /* ── Preview ── */
-                  <div className="relative w-full rounded-lg overflow-hidden" style={{ height: '140px' }}>
-                    <img
-                      src={imagePreview}
-                      alt="معاينة البانر"
-                      className="w-full h-full object-cover"
-                    />
-                    {/* Overlay actions */}
-                    <div className="absolute inset-0 flex items-center justify-center gap-2 opacity-0 hover:opacity-100 transition-opacity"
-                      style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div role="group" aria-label="معاينة البانر" className="flex rounded-lg bg-slate-100 p-1">
+                        {[false, true].map((phone) => (
+                          <button type="button" key={String(phone)} aria-pressed={mobile === phone}
+                            onClick={() => setMobile(phone)}
+                            className="flex min-h-8 items-center gap-1 rounded-md px-2 text-xs text-slate-600 aria-pressed:bg-white aria-pressed:text-[#1b2a8c] aria-pressed:shadow-sm">
+                            {phone ? <Smartphone size={14} /> : <Monitor size={14} />}
+                            {phone ? 'جوال' : 'كمبيوتر'}
+                          </button>
+                        ))}
+                      </div>
+                      {dimensions && <bdi className="text-xs tabular-nums text-slate-600" dir="ltr">{dimensions.width} × {dimensions.height}</bdi>}
+                    </div>
+                    <div className={`mx-auto overflow-hidden rounded-lg bg-[#f5f6fa] ring-1 ring-slate-200 ${mobile ? 'w-[210px] max-w-full' : 'w-full'} ${slider ? 'aspect-[120/71]' : ''}`}>
+                      {/* The preview also displays local blob URLs before upload. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img key={imagePreview} src={imagePreview} alt="معاينة البانر"
+                        className={slider ? 'h-full w-full object-contain' : 'h-auto w-full'}
+                        onLoad={({ currentTarget }) => setDimensions({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
+                        onError={() => setImageError('تعذّرت معاينة الصورة. اختر صورة سليمة.')} />
+                    </div>
+                    <div className="flex justify-center gap-2">
                       <button
                         type="button"
                         onClick={() => inputRef.current?.click()}
@@ -461,7 +490,7 @@ function BannerModalContent({ open, onOpenChange, initialData, onSave }: BannerM
             >
               <Button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || Boolean(imageFile && !dimensions)}
                 className="flex-1 h-[38px] text-[13px] font-medium"
                 style={{ backgroundColor: '#1B2A8C', borderRadius: '8px', color: '#FFFFFF', border: 'none' }}
               >
