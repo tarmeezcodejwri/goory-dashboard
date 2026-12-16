@@ -98,6 +98,8 @@ export function mapProduct(raw: any): Product {
     metaDescription: raw.metaDescription ? str(raw.metaDescription) : undefined,
     price,
     basePrice: optionalAmount(raw.basePrice),
+    cashPrice: optionalAmount(raw.cashPrice),
+    tabbyPrice: optionalAmount(raw.tabbyPrice),
     compareAtPrice: raw.salePrice ? num(raw.salePrice) : undefined,
     cost: num(raw.costPrice ?? raw.cost),
     sku: str(raw.sku),

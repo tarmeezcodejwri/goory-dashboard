@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { X, Plus, Trash2, ImageIcon, Loader2 } from 'lucide-react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Form, FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form'
+import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { RichTextEditor } from '@/components/ui/rich-text-editor'
 import { Switch } from '@/components/ui/switch'
@@ -21,6 +21,11 @@ import { SimPlanService } from '@/lib/storefront-service'
 import { ApiError } from '@/lib/api-client'
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
+
+const optionalPrice = z.string().regex(
+  /^(?:\d{1,10}(?:\.\d{1,2})?)?$/,
+  'أدخل سعرًا من 0 إلى 9,999,999,999.99 بمنزلتين عشريتين كحد أقصى',
+)
 
 const productSchema = z.object({
   nameAr: z.string().min(2, 'اسم المنتج (بالعربي) مطلوب'),
@@ -46,6 +51,8 @@ const productSchema = z.object({
   highlight2Icon: z.string(),
   // Pricing
   basePrice: z.number().min(0, 'السعر الأساسي يجب أن يكون صفراً أو أكثر'),
+  cashPrice: optionalPrice,
+  tabbyPrice: optionalPrice,
   discountPrice: z.number().min(0, 'سعر التخفيض يجب أن يكون صفراً أو أكثر'),
   cost: z.number().min(0, 'التكلفة يجب أن تكون صفراً أو أكثر'),
   includesTax: z.boolean(),
@@ -133,6 +140,8 @@ function buildDefaults(p?: Partial<Product>): ProductFormData {
     categoryId: String(p?.categoryId ?? ''),
     brandId: String(p?.brandId ?? ''),
     basePrice: p?.basePrice ?? p?.price ?? 0,
+    cashPrice: String(p?.cashPrice ?? ''),
+    tabbyPrice: String(p?.tabbyPrice ?? ''),
     discountPrice: p?.compareAtPrice ?? 0,
     cost: p?.cost ?? 0,
     includesTax: p?.isVatIncluded ?? false,
@@ -383,6 +392,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
       const values = [
         ["name_ar", "nameAr"], ["name_en", "nameEn"], ["product_type", "productType"],
         ["category_id", "categoryId"], ["brand_id", "brandId"], ["base_price", "basePrice"],
+        ["cash_price", "cashPrice"], ["tabby_price", "tabbyPrice"],
         ["cost_price", "cost"], ["sale_price", "discountPrice"], ["quantity", "quantity"],
         ["is_vat_included", "includesTax"], ["has_extra_sim", "hasExtraSim"],
         ["requires_shipping", "requiresShipping"], ["description", "description"],
@@ -934,6 +944,40 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                       )}
                     />
                   </div>
+
+                  <div className="grid grid-cols-2 gap-2" dir="rtl">
+                    {([['cashPrice', 'سعر الكاش'], ['tabbyPrice', 'سعر تابي']] as const).map(([name, label]) => (
+                      <FormField
+                        key={name}
+                        control={form.control}
+                        name={name}
+                        render={({ field, fieldState }) => (
+                          <FormItem className="min-w-0">
+                            <FormLabel htmlFor={name} style={{ ...fieldLabel, textAlign: 'center' }}>{label}</FormLabel>
+                            <div className="relative">
+                              <Input
+                                {...field}
+                                id={name}
+                                aria-invalid={fieldState.invalid}
+                                aria-describedby={fieldState.invalid ? `${name}-error` : undefined}
+                                inputMode="decimal"
+                                placeholder="اختياري"
+                                style={{ ...fieldInput, direction: 'ltr', paddingInline: '26px', textAlign: 'center' }}
+                                onChange={(event) => field.onChange(event.target.value
+                                  .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+                                  .replace(/[٫,]/g, '.'))}
+                              />
+                              <RyalIcon className="absolute left-2.5 top-1/2 h-[11px] w-[9px] -translate-y-1/2 pointer-events-none text-[#9CA3AF]" />
+                            </div>
+                            <FormMessage id={`${name}-error`} />
+                          </FormItem>
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-2 mb-3 text-right text-[11px] text-gray-500">
+                    يُحفظ السعران في لوحة التحكم فقط ولا يؤثران على سعر المتجر.
+                  </p>
 
                   {/* VAT Toggle */}
                   <div className="flex items-center justify-end gap-2.5">

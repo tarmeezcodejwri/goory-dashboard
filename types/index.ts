@@ -55,6 +55,8 @@ export interface Product {
   price: number
   compareAtPrice?: number
   basePrice?: number
+  cashPrice?: number
+  tabbyPrice?: number
   cost: number
   sku: string
   barcode?: string
