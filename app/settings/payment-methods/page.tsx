@@ -16,6 +16,8 @@ function PaymentMethodDialog({ method, onClose, onSaved }: { method: PaymentMeth
     name: method.name,
     nameEn: withoutFallback(method.nameEn, method.name),
     isActive: method.isActive,
+    types: method.productTypes?.length ? method.productTypes : ['mobile', 'sim', 'other'],
+    installments: String(method.installmentCount ?? ''),
     icon: undefined as File | undefined,
   })
   const set = (changes: Partial<typeof fields>) => setFields((current) => ({ ...current, ...changes }))
@@ -25,8 +27,17 @@ function PaymentMethodDialog({ method, onClose, onSaved }: { method: PaymentMeth
       title="تعديل طريقة الدفع"
       description="الاسم والأيقونة كما يراهما العميل عند إتمام الطلب."
       successMessage="تم تحديث طريقة الدفع"
-      validate={(): Record<string, string> => fields.name.trim() ? {} : { name: 'الاسم بالعربي مطلوب' }}
-      save={() => PaymentMethodService.update(method.id, { ...fields, name: fields.name.trim(), nameEn: fields.nameEn.trim() })}
+      validate={(): Record<string, string> => {
+        if (!fields.name.trim()) return { name: 'الاسم بالعربي مطلوب' }
+        if (!fields.types.length) return { productTypes: 'اختر نوعًا واحدًا على الأقل أو أوقف طريقة الدفع.' }
+        if (fields.installments && !/^(?:[2-9]|[12]\d|3[0-6])$/.test(fields.installments)) return { installmentCount: 'أدخل عددًا صحيحًا بين 2 و36.' }
+        return {}
+      }}
+      save={() => PaymentMethodService.update(method.id, {
+        name: fields.name.trim(), nameEn: fields.nameEn.trim(), icon: fields.icon, isActive: fields.isActive,
+        productTypes: JSON.stringify(fields.types.length === 3 ? [] : fields.types),
+        installmentCount: method.code === 'tabby' ? fields.installments : undefined,
+      })}
       onClose={onClose}
       onSaved={onSaved}
     >
@@ -40,6 +51,29 @@ function PaymentMethodDialog({ method, onClose, onSaved }: { method: PaymentMeth
             <TextField name="nameEn" label="الاسم بالإنجليزي" dir="ltr" maxLength={255} hint="إذا تُرك فارغاً يظهر الاسم العربي" value={fields.nameEn} error={errors.nameEn} disabled={saving}
               onValueChange={(nameEn) => set({ nameEn })} />
           </div>
+          <fieldset disabled={saving} className="space-y-2 text-sm">
+            <legend className="font-medium">أنواع المنتجات المسموح بها</legend>
+            <div className="flex flex-wrap gap-4">
+              {Object.entries({ mobile: 'جوالات', sim: 'شرائح', other: 'أخرى' }).map(([type, name]) => (
+                <label key={type} className="flex items-center gap-2">
+                  <input type="checkbox" checked={fields.types.includes(type)} onChange={e =>
+                    set({ types: e.target.checked ? [...fields.types, type] : fields.types.filter(t => t !== type) })} />
+                  {name}
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-slate-500">يشترط أن تكون كل منتجات السلة ضمن الأنواع المحددة.</p>
+            {errors.productTypes && <p role="alert" className="text-red-700">{errors.productTypes}</p>}
+          </fieldset>
+          {method.code === 'tabby' && (
+            <TextField name="installmentCount" label="عدد دفعات تابي المعتمد للعرض" dir="ltr" maxLength={2}
+              hint="للتقدير فقط. اتركه فارغًا إذا كانت الخطة تختلف حسب العميل أو المبلغ."
+              value={fields.installments} error={errors.installmentCount} disabled={saving}
+              onValueChange={value => set({ installments: value.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))) })} />
+          )}
+          {['apple_pay', 'samsung_pay'].includes(method.code) && (
+            <p className="text-xs leading-6 text-amber-800">تأكد من تفعيل المحفظة للدفع عبر الويب لدى EdfaPay قبل إتاحتها. ظهورها في صفحة البوابة يعتمد على حساب التاجر والجهاز.</p>
+          )}
           <SwitchField name="isActive" label="متاحة للعملاء" checked={fields.isActive} disabled={saving} onCheckedChange={(isActive) => set({ isActive })} />
         </>
       )}
@@ -86,6 +120,9 @@ export default function PaymentMethodsPage() {
                   <div className="min-w-0 flex-1 space-y-1 text-xs">
                     <p className="truncate text-sm font-medium">{method.name}</p>
                     <p className="truncate text-muted-foreground"><bdi>{method.nameEn}</bdi> · <bdi>{method.code}</bdi></p>
+                    {['apple_pay', 'samsung_pay'].includes(method.code) && (
+                      <p className="mb-1 text-amber-800">تتطلب تفعيل الدفع عبر الويب لدى EdfaPay</p>
+                    )}
                     <LiveBadge live={method.isActive} label={method.isActive ? 'مفعّلة' : 'غير مفعّلة'} />
                   </div>
                   <Switch checked={method.isActive} disabled={busy} aria-label={`تفعيل ${method.name}`} onCheckedChange={() => void toggle(method)} />

@@ -24,6 +24,8 @@ export interface ProductOption {
   id: string
   name: string
   price: number
+  cashPrice?: number
+  tabbyPrice?: number
   costPrice?: number
   salePrice?: number
   sku?: string
@@ -145,7 +147,8 @@ export interface Order {
   date: Date
   createdAt: Date
   updatedAt: Date
-  /** Stable method id: cod, bank_transfer, visa, mastercard_mada, apple_pay, tabby */
+  tabbyPlan?: { count?: number; installmentAmount?: number; downpayment?: number }
+  /** Stable method code from the order snapshot. */
   paymentMethodCode?: string
   /** edfapay | tabby | moyasar | cod | bank_transfer | null */
   paymentGateway?: string | null

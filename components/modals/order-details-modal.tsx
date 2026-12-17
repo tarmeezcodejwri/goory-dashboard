@@ -207,6 +207,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                     <tr key={item.id} style={{ borderTop: '1px solid #F3F4F6' }}>
                       <td className="py-2.5 px-3 text-[12px] font-medium text-right" style={{ color: '#111827' }}>
                         <CurrencyAmount value={item.total} />
+                        <div className="text-xs text-slate-500">للوحدة <CurrencyAmount value={item.price} /></div>
                       </td>
                       <td className="py-2.5 px-3 text-[12px] text-right" style={{ color: '#374151' }}>
                         {item.quantity}
@@ -302,6 +303,17 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
               <p className="text-[12px] text-right" style={{ color: '#6A7282' }}>
                 {displayOrder.paymentMethod ? `طريقة الدفع: ${displayOrder.paymentMethod}` : ''}
               </p>
+              {displayOrder.paymentMethodCode === 'tabby' && (
+                <div className="text-xs leading-6 text-slate-700">
+                  {displayOrder.tabbyPlan ? (
+                    <>
+                      {displayOrder.tabbyPlan.count && <p>عدد الدفعات من تابي {displayOrder.tabbyPlan.count}</p>}
+                      {displayOrder.tabbyPlan.installmentAmount != null && <p>قيمة الدفعة <CurrencyAmount value={displayOrder.tabbyPlan.installmentAmount} /></p>}
+                      {displayOrder.tabbyPlan.downpayment != null && <p>المقدم <CurrencyAmount value={displayOrder.tabbyPlan.downpayment} /></p>}
+                    </>
+                  ) : 'لم يرسل تابي تفاصيل الدفعات.'}
+                </div>
+              )}
               <WhatsAppMessage phone={displayOrder.customerPhone} link={displayOrder.storefrontUrl} orderNumber={displayOrder.orderNumber} />
             </div>
 

@@ -145,6 +145,8 @@ export const HomeSectionService = {
 // ── Payment methods ──────────────────────────────────────────────────────────
 
 export interface PaymentMethodSetting {
+  productTypes?: string[] | null
+  installmentCount?: number | null
   id: number
   /** Decides how the payment is processed; fixed. */
   code: string
@@ -155,6 +157,8 @@ export interface PaymentMethodSetting {
 }
 
 export interface PaymentMethodWrite {
+  productTypes: string
+  installmentCount?: string
   name: string
   nameEn: string
   isActive: boolean

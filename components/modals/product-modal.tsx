@@ -73,6 +73,8 @@ interface Variant {
   id: string       // local UI id (may be temp)
   backendId?: string // set when loaded from backend
   name: string     // backend field: name
+  cashPrice: string
+  tabbyPrice: string
   price: number    // backend field: price (absolute, not modifier)
   quantity: number
 }
@@ -221,7 +223,7 @@ function buildCatalogChanges(data: ProductFormData, variants: Variant[], product
   const previous = product ? applySubEntitiesToDefaults(buildDefaults(product), product) : buildDefaults()
   const badges: CatalogChanges<{ label_ar: string; label_en: string; color?: string }> = { create: [], update: [], delete: [] }
   const highlights: CatalogChanges<{ text_ar: string; text_en: string; sort_order: number }> = { create: [], update: [], delete: [] }
-  const options: CatalogChanges<{ name: string; price: number; quantity: number }> = { create: [], update: [], delete: [] }
+  const options: CatalogChanges<{ name: string; price: number; quantity: number; cash_price: string | null; tabby_price: string | null }> = { create: [], update: [], delete: [] }
 
   for (const { key, labelAr, labelEn, color } of presetBadges) {
     if (data[key] === previous[key]) continue
@@ -267,10 +269,12 @@ function buildCatalogChanges(data: ProductFormData, variants: Variant[], product
       const fields = {
         ...(variant.name !== original.name && { name: variant.name.trim() }),
         ...(variant.price !== original.price && { price: variant.price }),
+        ...(variant.cashPrice !== String(original.cashPrice ?? '') && { cash_price: variant.cashPrice || null }),
+        ...(variant.tabbyPrice !== String(original.tabbyPrice ?? '') && { tabby_price: variant.tabbyPrice || null }),
         ...(variant.quantity !== original.quantity && { quantity: variant.quantity }),
       }
       if (Object.keys(fields).length > 0) options.update.push({ id: original.id, ...fields })
-    } else options.create.push({ name: variant.name.trim(), price: variant.price, quantity: variant.quantity })
+    } else options.create.push({ name: variant.name.trim(), price: variant.price, cash_price: variant.cashPrice || null, tabby_price: variant.tabbyPrice || null, quantity: variant.quantity })
   }
   options.delete.push(...previousOptions.keys())
 
@@ -328,7 +332,9 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
       if (!success || data?.id !== productId) throw new Error(message || "استجابة المنتج غير مكتملة")
 
       reset(applySubEntitiesToDefaults(buildDefaults(data), data))
-      setVariants((data.options ?? []).map(({ id, name, price, quantity }) => ({ id, backendId: id, name, price, quantity })))
+      setVariants((data.options ?? []).map(({ id, name, price, cashPrice, tabbyPrice, quantity }) => ({
+        id, backendId: id, name, price, quantity, cashPrice: String(cashPrice ?? ''), tabbyPrice: String(tabbyPrice ?? ''),
+      })))
       setSimPlan(simPlanForm(data.simPlan))
       setMediaPreview(data.image || null)
       setFullProduct(data)
@@ -358,7 +364,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
     const id = 'new-' + ++nextVariantId.current
     setVariants((prev) => [
       ...prev,
-      { id, name: '', price: 0, quantity: 0 },
+      { id, name: '', price: 0, cashPrice: '', tabbyPrice: '', quantity: 0 },
     ])
   }
 
@@ -378,6 +384,10 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
     if (submitting.current || waitingForProduct) return
     if (!productId && !primaryImageFile) {
       toast.error("الصورة الرئيسية مطلوبة", "يرجى رفع صورة للمنتج")
+      return
+    }
+    if (variants.some(v => !optionalPrice.safeParse(v.cashPrice).success || !optionalPrice.safeParse(v.tabbyPrice).success)) {
+      toast.error('راجع سعر الكاش وسعر تابي للخيارات', 'أدخل سعرًا موجبًا بمنزلتين عشريتين كحد أقصى أو اترك الحقل فارغًا.')
       return
     }
     submitting.current = true
@@ -977,7 +987,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                     ))}
                   </div>
                   <p className="mt-2 mb-3 text-right text-[11px] text-gray-500">
-                    يُحفظ السعران في لوحة التحكم فقط ولا يؤثران على سعر المتجر.
+                    يُطبّق الأقل من سعر الكاش والعرض الساري. سعر تابي مستقل. الفراغ أو الصفر يعني استخدام الأساسي للكاش والكاش الفعلي لتابي. لكل خيار أسعاره الخاصة. تُطبّق الكوبونات على الطريقتين.
                   </p>
 
                   {/* VAT Toggle */}
@@ -1092,7 +1102,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                       <div
                         className="grid text-[11px] font-semibold px-3 py-2"
                         style={{
-                          gridTemplateColumns: '1fr 80px 64px 56px',
+                          gridTemplateColumns: 'minmax(0,1fr) minmax(54px,24%) 44px 32px',
                           backgroundColor: '#F9FAFB',
                           borderBottom: '1px solid #E2E4E9',
                           color: '#6A7282',
@@ -1114,7 +1124,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                           key={v.id}
                           className="grid items-center px-3 py-2"
                           style={{
-                            gridTemplateColumns: '1fr 80px 64px 56px',
+                            gridTemplateColumns: 'minmax(0,1fr) minmax(54px,24%) 44px 32px',
                             borderBottom: idx < variants.length - 1 ? '1px solid #F3F4F6' : 'none',
                             direction: 'rtl',
                           }}
@@ -1154,6 +1164,17 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
+                          </div>
+                          <div className="col-span-full mt-2 grid grid-cols-2 gap-2">
+                            {([['cashPrice', 'سعر الكاش للخيار'], ['tabbyPrice', 'سعر تابي للخيار']] as const).map(([key, label]) => (
+                              <label key={key} className="min-w-0 text-[11px] text-slate-600">
+                                {label}
+                                <Input dir="ltr" inputMode="decimal" placeholder="اختياري" className="mt-1 h-8 text-center"
+                                  value={v[key]} aria-invalid={!optionalPrice.safeParse(v[key]).success}
+                                  onChange={event => updateVariant(v.id, key, event.target.value
+                                    .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replace(/[٫,]/g, '.'))} />
+                              </label>
+                            ))}
                           </div>
                         </div>
                       ))}
