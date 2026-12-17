@@ -2,6 +2,7 @@
 
 import { X, Phone, Mail, MapPin, Loader2 } from 'lucide-react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { WhatsAppMessage } from '@/components/modals/whatsapp-message'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { StatusBadge } from '@/components/shared/status-badge'
@@ -211,17 +212,7 @@ function CustomerDetailsModalContent({ open, onOpenChange, customer, onSave }: C
                 >
                   تعديل الملف
                 </Button>
-                <Button
-                  className="h-[34px] px-4 text-[12px] gap-1"
-                  style={{
-                    backgroundColor: '#25D366',
-                    borderRadius: '8px',
-                    color: '#FFFFFF',
-                    border: 'none',
-                  }}
-                >
-                  واتساب ✓
-                </Button>
+                <WhatsAppMessage phone={customer.phone} link={customer.storefrontUrl} />
               </div>
             </div>
 

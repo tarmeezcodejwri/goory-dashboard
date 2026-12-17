@@ -7,6 +7,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { WhatsAppMessage } from '@/components/modals/whatsapp-message'
 import { Button } from '@/components/ui/button'
 import { OrderItemThumbnail } from '@/components/shared/order-item-thumbnail'
 import { CurrencyAmount } from '@/components/shared/currency-amount'
@@ -301,6 +302,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
               <p className="text-[12px] text-right" style={{ color: '#6A7282' }}>
                 {displayOrder.paymentMethod ? `طريقة الدفع: ${displayOrder.paymentMethod}` : ''}
               </p>
+              <WhatsAppMessage phone={displayOrder.customerPhone} link={displayOrder.storefrontUrl} orderNumber={displayOrder.orderNumber} />
             </div>
 
             {/* Shipping & Tracking */}

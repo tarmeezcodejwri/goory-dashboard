@@ -118,6 +118,8 @@ export interface Order {
   orderNumber: string
   customerName: string
   customerId: string
+  customerPhone?: string
+  storefrontUrl?: string
   items: OrderItem[]
   itemPreviews?: OrderItem[]
   subtotal: number
@@ -228,6 +230,7 @@ export interface Customer {
   name: string
   email: string
   phone: string
+  storefrontUrl?: string
   avatar?: string
   addresses: Address[]
   ordersCount: number

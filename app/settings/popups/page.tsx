@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ImageIcon, Loader2, Upload } from 'lucide-react'
+import { Copy, ImageIcon, Loader2, Upload } from 'lucide-react'
 import { DashboardShell } from '@/components/layout/dashboard-shell'
 import { PageHeader } from '@/components/layout/page-header'
 import { DeleteConfirmModal } from '@/components/modals/delete-confirm-modal'
@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
 import { ApiError } from '@/lib/api-client'
-import { PopupService, type Popup, type PopupFrequency, type PopupWrite } from '@/lib/content-service'
+import { PopupService, type Popup, type PopupCoupon, type PopupFrequency, type PopupWrite } from '@/lib/content-service'
 import { useAuthStore } from '@/store/auth-store'
 import { cn } from '@/lib/utils'
 
@@ -36,9 +36,19 @@ function isLive(popup: Popup) {
   return popup.isActive && (!popup.startDate || dateOnly(popup.startDate) <= today) && (!popup.endDate || dateOnly(popup.endDate) >= today)
 }
 
+function couponIssue(coupon: PopupCoupon, fields: PopupWrite, now: number) {
+  if (!coupon.isActive) return 'معطّل'
+  if (coupon.usageLimit !== null && coupon.usageCount >= coupon.usageLimit) return 'نفد عدد الاستخدامات'
+  const from = fields.startDate ? Math.max(now, Date.parse(fields.startDate)) : now
+  if (coupon.expireAt && Date.parse(coupon.expireAt) < from) return 'منتهي قبل العرض'
+  if (fields.endDate && coupon.startDate && dateOnly(coupon.startDate) > fields.endDate) return 'يبدأ بعد العرض'
+  return ''
+}
+
 function PopupDialog({ popup, onClose, onSaved }: { popup?: Popup; onClose: () => void; onSaved: () => void }) {
   const { toast } = useToast()
   const [fields, setFields] = useState<PopupWrite>({
+    discountCodeId: popup?.discountCodeId ?? null,
     image: null,
     title: popup?.title ?? '',
     buttonText: popup?.buttonText ?? '',
@@ -58,6 +68,26 @@ function PopupDialog({ popup, onClose, onSaved }: { popup?: Popup; onClose: () =
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
   }, [])
 
+  const [catalog, setCatalog] = useState<{ coupons: PopupCoupon[]; now: number } | 'failed'>()
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    PopupService.coupons(controller.signal).then(coupons => {
+      if (!controller.signal.aborted) setCatalog({ coupons, now: Date.now() })
+    }).catch(() => {
+      if (!controller.signal.aborted) setCatalog('failed')
+    })
+    return () => controller.abort()
+  }, [attempt])
+
+  const options = catalog && catalog !== 'failed'
+    ? catalog.coupons.map(coupon => ({ ...coupon, issue: couponIssue(coupon, fields, catalog.now) }))
+    : []
+  const selected = options.find(coupon => coupon.id === fields.discountCodeId)
+  const linked = fields.discountCodeId != null
+  const code = selected && !selected.issue ? selected.code : null
+  const scheduled = selected?.startDate && catalog && catalog !== 'failed' && Date.parse(selected.startDate) > catalog.now
+
   function pickImage(file?: File) {
     if (!file || saving) return
     if (!ACCEPTED.includes(file.type)) return setErrors((e) => ({ ...e, image: 'الصيغ المسموحة: JPG, PNG, WEBP' }))
@@ -74,6 +104,7 @@ function PopupDialog({ popup, onClose, onSaved }: { popup?: Popup; onClose: () =
     const local: Record<string, string> = {}
     if (!popup && !fields.image) local.image = 'صورة النافذة مطلوبة'
     if (fields.startDate && fields.endDate && fields.endDate < fields.startDate) local.endDate = 'تاريخ الانتهاء بعد تاريخ البدء'
+    if (selected?.issue) local.discountCodeId = 'الكوبون غير متاح. اختر كوبونًا آخر أو أزل الربط.'
     setErrors(local)
     const firstInvalid = Object.keys(local)[0]
     if (firstInvalid) {
@@ -99,13 +130,14 @@ function PopupDialog({ popup, onClose, onSaved }: { popup?: Popup; onClose: () =
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose() }}>
-      <DialogContent dir="rtl" closeDisabled={saving} className="max-h-[calc(100dvh-24px)] w-[calc(100vw-24px)] max-w-[560px]">
+      <DialogContent dir="rtl" closeDisabled={saving} className="max-h-[calc(100dvh-24px)] w-[calc(100vw-24px)] max-w-[560px] lg:max-w-[920px]">
         <DialogHeader>
           <DialogTitle className="text-lg leading-snug font-semibold text-goory-blue">{popup ? 'تعديل النافذة المنبثقة' : 'إضافة نافذة منبثقة'}</DialogTitle>
           <DialogDescription>اختر صورة النافذة واضبط متى يراها زوّار المتجر.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <DialogBody className="space-y-5">
+          <DialogBody className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+            <div className="min-w-0 space-y-4">
             <div className="min-w-0 space-y-2">
               <span id="popup-image-label" className="block text-[13px] leading-5 font-medium text-goory-ink">
                 الصورة{!popup && <span aria-hidden="true" className="ms-1 text-destructive">*</span>}
@@ -218,7 +250,47 @@ function PopupDialog({ popup, onClose, onSaved }: { popup?: Popup; onClose: () =
               <Label htmlFor="popup-active" className="block leading-5 text-goory-ink">مفعّلة في المتجر</Label>
               <Switch id="popup-active" className="shrink-0" checked={fields.isActive} disabled={saving} onCheckedChange={(value) => set('isActive', value)} />
             </div>
-            {popup?.discountCode && <p className="text-xs text-goory-muted">مرتبطة بكود الخصم <bdi dir="ltr">{popup.discountCode.code}</bdi></p>}
+            <div className="space-y-2">
+              <Label htmlFor="popup-discountCodeId">كوبون الخصم (اختياري)</Label>
+              <select
+                id="popup-discountCodeId"
+                value={fields.discountCodeId ?? ''}
+                disabled={saving || !catalog}
+                aria-invalid={!!errors.discountCodeId}
+                className="h-11 w-full min-w-0 rounded-lg border border-goory-border bg-white px-3 text-sm"
+                onChange={event => {
+                  set('discountCodeId', event.target.value ? Number(event.target.value) : null)
+                  setErrors(current => ({ ...current, discountCodeId: '' }))
+                }}
+              >
+                <option value="">{catalog ? 'بدون كوبون' : 'جارٍ تحميل الكوبونات…'}</option>
+                {linked && !selected && <option value={fields.discountCodeId ?? ''}>{popup?.discountCode?.code ?? 'الكوبون المرتبط'}</option>}
+                {options.map(coupon => (
+                  <option key={coupon.id} value={coupon.id} disabled={!!coupon.issue}>
+                    {coupon.code}{coupon.issue ? ' — ' + coupon.issue : ''}
+                  </option>
+                ))}
+              </select>
+              {catalog === 'failed' && <p role="alert" className="text-xs text-destructive">تعذّر تحميل الكوبونات. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>إعادة المحاولة</button></p>}
+              {linked && <button type="button" disabled={saving} className="text-xs font-medium text-goory-blue underline underline-offset-4"
+                onClick={() => { set('discountCodeId', null); setErrors(current => ({ ...current, discountCodeId: '' })) }}>إزالة الربط</button>}
+              {(errors.discountCodeId || selected?.issue) && <p role="alert" className="text-xs text-destructive">{errors.discountCodeId || selected?.issue}</p>}
+            </div>
+            </div>
+            <aside aria-label="معاينة النافذة" className="min-w-0 space-y-3 self-start rounded-xl bg-goory-canvas p-3 lg:sticky lg:top-0">
+              <p className="text-sm font-semibold text-goory-blue">معاينة النافذة</p>
+              <div className="overflow-hidden rounded-2xl border border-goory-border bg-white text-center">
+                {preview
+                  ? <img src={preview} alt={fields.title || 'عرض من الجوري'} className="aspect-[4/3] w-full bg-[#ebfbfc] object-contain" />
+                  : <div className="grid aspect-[4/3] place-items-center text-xs text-goory-muted">اختر صورة للمعاينة</div>}
+                {code && <div className="space-y-2 p-4 font-bold text-[#007b8e]">
+                  <bdi className="block rounded-xl border-2 border-dashed border-[#00b4c5]/50 bg-[#f0feff] p-2 text-lg tracking-widest break-all">{code}</bdi>
+                  <span className="flex items-center justify-center gap-2"><Copy className="size-4" aria-hidden />نسخ الكود</span>
+                </div>}
+                {fields.link.trim() && fields.buttonText.trim() && <p className="border-t p-3 font-bold break-all text-goory-blue">{fields.buttonText}</p>}
+              </div>
+              {code && <p className="text-xs leading-5 text-goory-muted">{scheduled ? 'الكوبون مجدول. ' : ''}يظهر زر النسخ خلال صلاحية الكوبون وحتى نفاد الاستخدامات.</p>}
+            </aside>
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" className="h-11 border-goory-border bg-white px-5 text-goory-blue" disabled={saving} onClick={onClose}>إلغاء</Button>
@@ -315,6 +387,7 @@ export default function PopupsSettingsPage() {
                   <p className="text-muted-foreground">
                     {popup.startDate || popup.endDate ? <>من {dateOnly(popup.startDate) || '—'} إلى {dateOnly(popup.endDate) || '—'}</> : 'بدون فترة محددة'}
                   </p>
+                  {popup.discountCode && <p className="truncate">كوبون <bdi>{popup.discountCode.code}</bdi></p>}
                   <span className={`inline-block rounded-full px-2 py-0.5 ${isLive(popup) ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}>
                     {isLive(popup) ? 'تظهر في المتجر الآن' : 'لا تظهر في المتجر'}
                   </span>

@@ -44,7 +44,18 @@ export interface Popup {
   discountCode?: { id: number; code: string } | null
 }
 
+export type PopupCoupon = {
+  id: number
+  code: string
+  isActive: boolean
+  startDate: string | null
+  expireAt: string | null
+  usageCount: number
+  usageLimit: number | null
+}
+
 export interface PopupWrite {
+  discountCodeId: number | null
   image?: File | null
   title: string
   buttonText: string
@@ -67,11 +78,21 @@ function popupFormData(fields: Partial<PopupWrite>, method?: 'PUT'): FormData {
     const value = fields[key]
     if (value !== undefined) data.append(name, String(value ?? ''))
   }
+  if (fields.discountCodeId !== undefined) data.append('discount_code_id', String(fields.discountCodeId ?? ''))
   if (fields.isActive !== undefined) data.append('is_active', fields.isActive ? '1' : '0')
   return data
 }
 
 export const PopupService = {
+  async coupons(signal: AbortSignal) {
+    const coupons: PopupCoupon[] = []
+    for (let page = 1; ; page++) {
+      const result = await apiRequest<PopupCoupon[]>('/discount-codes?per_page=100&page=' + page, { signal })
+      if (!result.success || !result.data) throw new Error(result.message)
+      coupons.push(...result.data)
+      if (!result.meta || page >= result.meta.lastPage) return coupons
+    }
+  },
   list: (signal?: AbortSignal) => apiRequest<Popup[]>('/popups', { signal }),
   create: (fields: PopupWrite) => apiRequest<Popup>('/popups', { method: 'POST', body: popupFormData(fields) }),
   // Multipart updates go through POST + _method=PUT (Laravel method spoofing).
