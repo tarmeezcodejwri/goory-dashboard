@@ -337,12 +337,13 @@ export const OrderService = {
 // 3. CLIENT/CUSTOMER SERVICE
 // ─────────────────────────────────────────────────────────────────────────────
 export const ClientService = {
-  async getAll(params?: { page?: number; perPage?: number; search?: string } | number, signal?: AbortSignal): Promise<ApiResponseEnvelope<Customer[]>> {
+  async getAll(params?: { page?: number; perPage?: number; search?: string; duplicates?: boolean } | number, signal?: AbortSignal): Promise<ApiResponseEnvelope<Customer[]>> {
     const options = typeof params === 'number' ? { perPage: params } : params;
     const query = new URLSearchParams();
     if (options?.search) query.set('search', options.search);
     if (options?.page) query.set('page', String(options.page));
     if (options?.perPage) query.set('per_page', String(options.perPage));
+    if (options?.duplicates) query.set('duplicates', '1');
     const qs = query.toString();
     const res = await apiRequest<unknown[]>(qs ? `/clients?${qs}` : '/clients', { signal });
     return {

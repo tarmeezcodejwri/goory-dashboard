@@ -19,8 +19,12 @@ import { Loader2 } from 'lucide-react'
 const fetchCustomers = (page: number, search: string, signal: AbortSignal) =>
   ClientService.getAll({ page, search, perPage: 10 }, signal)
 
+const fetchDuplicates = (page: number, search: string, signal: AbortSignal) =>
+  ClientService.getAll({ page, search, perPage: 10, duplicates: true }, signal)
+
 export default function CustomersPage() {
-  const { search, setSearch, setPage, reload, isLoading, data, meta, error } = usePaginatedList(fetchCustomers)
+  const [duplicates, setDuplicates] = useState(false)
+  const { search, setSearch, setPage, reload, isLoading, data, meta, error } = usePaginatedList(duplicates ? fetchDuplicates : fetchCustomers)
   const [modalOpen, setModalOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [selected, setSelected] = useState<Customer | null>(null)
@@ -34,7 +38,8 @@ export default function CustomersPage() {
               <div className="flex items-center justify-center w-7 h-7 rounded-full bg-[#1B2A8C] shrink-0">
             <span className="text-[11px] leading-[16px] text-white">{getInitials(row.original.name)}</span>
           </div>
-          <span className="text-[12px] leading-[18px] text-[#000000]">{row.getValue('name')}</span>
+          <span className="text-[12px] leading-[18px] text-[#000000]">{row.original.name || 'بدون اسم'}</span>
+          {row.original.possibleDuplicate && <span className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">تكرار محتمل</span>}
       
         </div>
       ),
@@ -98,6 +103,13 @@ export default function CustomersPage() {
           breadcrumb="الرئيسية / العملاء"
           description="إدارة عملاء المتجر"
         />
+        <div className="space-y-2">
+          <button type="button" aria-pressed={duplicates} onClick={() => { setDuplicates(!duplicates); setPage(1) }}
+            className="min-h-10 rounded-lg border border-goory-blue px-4 text-sm text-goory-blue aria-pressed:bg-goory-blue aria-pressed:text-white">
+            {duplicates ? 'عرض كل العملاء' : 'مراجعة الحسابات المتكررة'}
+          </button>
+          {duplicates && <p className="text-sm text-goory-muted">هذه الحسابات تشترك في رقم جوال بعد توحيد صيغته. راجع بياناتها قبل اتخاذ أي إجراء.</p>}
+        </div>
         <FilterBar searchPlaceholder="الاسم / البريد / الهاتف" searchValue={search} onSearchChange={setSearch} onReset={() => setSearch('')} />
         {isLoading ? (
           <div role="status" aria-label="جارٍ تحميل العملاء" className="flex h-40 items-center justify-center">

@@ -226,6 +226,10 @@ export interface Address {
 }
 
 export interface Customer {
+  registrationMethod?: 'phone' | 'email' | 'google'
+  emailVerified?: boolean
+  phoneVerified?: boolean
+  possibleDuplicate?: boolean
   id: string
   name: string
   email: string

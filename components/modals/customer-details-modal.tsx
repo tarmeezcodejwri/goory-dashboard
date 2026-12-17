@@ -178,16 +178,26 @@ function CustomerDetailsModalContent({ open, onOpenChange, customer, onSave }: C
               <h3 className="text-[14px] font-bold text-right" style={{ color: '#111827' }}>
                 معلومات التواصل
               </h3>
+              <p className="text-xs text-goory-muted">طريقة التسجيل · {customer.registrationMethod
+                ? { phone: 'الجوال', email: 'البريد الإلكتروني', google: 'Google' }[customer.registrationMethod]
+                : 'غير مسجلة'}</p>
+              {customer.possibleDuplicate && <p className="text-xs text-amber-800">هذا الجوال مرتبط بأكثر من حساب.</p>}
               <div className="space-y-2">
                 <div className="flex items-center justify-end gap-2">
                   <span className="text-[13px]" style={{ color: '#374151' }}>
-                    {customer.phone}
+                    <bdi dir="ltr" className="break-all">{customer.phone || 'لا يوجد جوال'}</bdi>
+                    {customer.phone && <span className={customer.phoneVerified ? 'ms-2 text-xs text-emerald-800' : 'ms-2 text-xs text-amber-800'}>
+                      {customer.phoneVerified ? 'تم التحقق' : 'غير مؤكد'}
+                    </span>}
                   </span>
                   <Phone className="h-4 w-4" style={{ color: '#6A7282' }} />
                 </div>
                 <div className="flex items-center justify-end gap-2">
                   <span className="text-[13px]" style={{ color: '#374151' }}>
-                    {customer.email}
+                    <bdi dir="ltr" className="break-all">{customer.email || 'لا يوجد بريد'}</bdi>
+                    {customer.email && <span className={customer.emailVerified ? 'ms-2 text-xs text-emerald-800' : 'ms-2 text-xs text-amber-800'}>
+                      {customer.emailVerified ? 'تم التحقق' : 'غير مؤكد'}
+                    </span>}
                   </span>
                   <Mail className="h-4 w-4" style={{ color: '#6A7282' }} />
                 </div>
