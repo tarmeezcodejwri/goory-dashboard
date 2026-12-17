@@ -25,6 +25,7 @@ import {
 import { SettingsService } from '@/lib/api-services'
 import { ApiError } from '@/lib/api-client'
 import { ShippingSettings } from './shipping-settings'
+import { SimSettings } from './sim-settings'
 
 // Sub-section loading/error state
 type LoadState = 'idle' | 'loading' | 'error' | 'success'
@@ -582,6 +583,8 @@ export default function SystemSettingsPage() {
         </div>
 
         <ShippingSettings />
+
+        <SimSettings />
 
         {/* ── OTO ────────────────────────────────────────────────────────────── */}
         <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 space-y-4">

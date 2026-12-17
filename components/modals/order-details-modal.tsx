@@ -29,6 +29,13 @@ interface OrderDetailsModalProps {
   onSave?: () => void
 }
 
+const SIM_DELIVERY_LABELS: Record<NonNullable<NonNullable<Order['simDelivery']>['method']>, string> = {
+  local_delivery: 'توصيل محلي',
+  nationwide_shipping: 'شحن لباقي المدن',
+  branch_pickup: 'استلام من الفرع',
+  esim: 'شريحة إلكترونية',
+}
+
 const FULFILLMENT_LABELS: Record<NonNullable<Order['fulfillmentMethod']>, string> = {
   shipping: 'توصيل إلى العنوان',
   pickup: 'استلام من الفرع',
@@ -328,6 +335,27 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
               <p className="text-[12px] text-right font-medium" style={{ color: '#111827' }}>
                 طريقة الاستلام: {FULFILLMENT_LABELS[displayOrder.fulfillmentMethod ?? 'shipping']}
               </p>
+              {displayOrder.simDelivery && (
+                <div className="space-y-1">
+                  <p className="text-[12px] text-right font-medium" style={{ color: '#111827' }}>
+                    تسليم الشريحة: {SIM_DELIVERY_LABELS[displayOrder.simDelivery.method]}
+                    {displayOrder.simDelivery.city ? ` — ${displayOrder.simDelivery.city}` : ''}
+                  </p>
+                  <p className="text-[12px] text-right" style={{ color: '#374151' }}>
+                    رسوم التسليم: {displayOrder.shippingCost.toLocaleString('en-US')} ر.س
+                  </p>
+                  {displayOrder.simDelivery.questionAnswer && (
+                    <p className="text-[12px] text-right" style={{ color: '#374151' }}>
+                      إجابة سؤال الشريحة: {displayOrder.simDelivery.questionAnswer === 'yes' ? 'نعم، يريد شريحة إضافية' : 'لا'}
+                    </p>
+                  )}
+                  {displayOrder.simDelivery.policyAcceptedAt && (
+                    <p className="text-[12px] text-right" style={{ color: '#374151' }}>
+                      وافق على سياسة الشرائح (النسخة {displayOrder.simDelivery.policyVersion ?? '—'}) في {displayOrder.simDelivery.policyAcceptedAt.toLocaleString('ar-SA')}
+                    </p>
+                  )}
+                </div>
+              )}
               {displayOrder.fulfillmentMethod === 'pickup' ? (
                 <p className="text-[12px] text-right" style={{ color: '#374151' }}>
                   {displayOrder.pickupBranch || 'لم يُحدد الفرع'}

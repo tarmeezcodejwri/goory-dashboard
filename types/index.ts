@@ -140,6 +140,14 @@ export interface Order {
   fulfillmentMethod?: 'shipping' | 'pickup' | 'digital'
   /** "Branch name — address" for pickup orders */
   pickupBranch?: string
+  /** Set only for SIM deliveries; values are the order snapshot, not the current settings */
+  simDelivery?: {
+    method: 'local_delivery' | 'nationwide_shipping' | 'branch_pickup' | 'esim'
+    city?: string
+    questionAnswer?: 'yes' | 'no'
+    policyVersion?: number
+    policyAcceptedAt?: Date
+  }
   shippingAddress: string
   notes?: string
   trackingNumber?: string

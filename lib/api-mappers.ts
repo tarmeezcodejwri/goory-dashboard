@@ -205,6 +205,15 @@ export function mapOrder(raw: any): Order {
     pickupBranch: raw.pickupBranch
       ? [raw.pickupBranch.nameAr, raw.pickupBranch.addressAr].filter(Boolean).map(String).join(' — ')
       : undefined,
+    simDelivery: (['local_delivery', 'nationwide_shipping', 'branch_pickup', 'esim'] as const).find((m) => m === raw.simDelivery?.method)
+      ? {
+          method: raw.simDelivery.method,
+          city: raw.simDelivery.city ? str(raw.simDelivery.city) : undefined,
+          questionAnswer: raw.simDelivery.questionAnswer === 'yes' || raw.simDelivery.questionAnswer === 'no' ? raw.simDelivery.questionAnswer : undefined,
+          policyVersion: raw.simDelivery.policyVersion == null ? undefined : num(raw.simDelivery.policyVersion),
+          policyAcceptedAt: raw.simDelivery.policyAcceptedAt ? new Date(raw.simDelivery.policyAcceptedAt) : undefined,
+        }
+      : undefined,
     shippingAddress: formatShippingAddress(raw.shippingAddress),
     notes: raw.notes ? str(raw.notes) : undefined,
     trackingNumber: str(raw.shipment?.trackingNumber ?? raw.trackingNumber) || undefined,
