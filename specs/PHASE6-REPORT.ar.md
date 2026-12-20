@@ -6,9 +6,9 @@
 
 ## المراجع
 
-| المشروع | المنشور | متابعة لم تُرفع بعد (`feat/sim-phase6-followup`) |
+| المشروع | المنشور | المتابعة (`feat/sim-phase6-followup`) |
 |---|---|---|
-| الباك إند | `af4172e` على `main` ([PR 24](https://github.com/tarmeezcodejwri/Elgoury-api/pull/24)) | `510b2dc`: إصلاح فحص تابي واختبارات إضافية |
+| الباك إند | `af4172e` على `main` ([PR 24](https://github.com/tarmeezcodejwri/Elgoury-api/pull/24)) | `fe55d19` على `main` ([PR 25](https://github.com/tarmeezcodejwri/Elgoury-api/pull/25)): إصلاح فحص تابي واختبارات إضافية |
 | الداشبورد | `1eed246` على `master` ([PR 2](https://github.com/tarmeezcodejwri/goory-dashboard/pull/2)) | هذا التقرير |
 | المتجر | `58abe49` على `master` ([PR 3](https://github.com/tarmeezcodejwri/gory_shop/pull/3)) | `b078df0`: حذف الاختيارات القديمة من صفحة المنتج |
 
