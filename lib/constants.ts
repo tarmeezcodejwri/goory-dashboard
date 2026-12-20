@@ -4,7 +4,7 @@ import {
   AlignJustify, Inbox, Settings, Bell,
   Image, FileText, FolderHeart, Megaphone,
   Monitor, Shield, MapPin, Undo2,
-  Layers, RadioTower, LayoutList, CreditCard,
+  Layers, RadioTower, LayoutList, CreditCard, ListOrdered,
 } from 'lucide-react'
 
 export interface SidebarLink {
@@ -29,6 +29,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
   {
     links: [
       { href: '/orders', label: 'الطلبات', icon: ShoppingCart },
+      { href: '/sim-queue', label: 'انتظار الشرائح', icon: ListOrdered },
       { href: '/returns', label: 'طلبات الإرجاع', icon: Undo2 },
       { href: '/products', label: 'المنتجات', icon: Package },
       { href: '/collections', label: 'المجموعات', icon: Layers },
