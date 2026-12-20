@@ -22,6 +22,7 @@ const PAGE_PERMISSIONS: Record<string, AdminPermission> = {
   '/': 'dashboard',
   '/orders': 'orders',
   '/returns': 'orders',
+  '/sim-queue': 'orders',
   '/products': 'catalog',
   '/collections': 'catalog',
   '/carriers': 'catalog',
