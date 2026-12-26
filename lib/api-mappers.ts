@@ -110,6 +110,9 @@ export function mapProduct(raw: any): Product {
     lowStockThreshold: num(raw.lowStockThreshold ?? 10),
     categoryId: str(raw.categoryId ?? category.id ?? ''),
     categoryName,
+    categoryIds: Array.isArray(raw.categories)
+      ? raw.categories.map((c: { id?: unknown }) => str(c.id))
+      : undefined,
     image: str(raw.primaryImageUrl ?? raw.image ?? ''),
     images: arr<string>(raw.images),
     status,

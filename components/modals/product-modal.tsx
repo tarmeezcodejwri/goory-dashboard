@@ -290,6 +290,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
   const [primaryImageFile, setPrimaryImageFile] = useState<File | null>(null)
   const [variants, setVariants] = useState<Variant[]>([])
   const [simPlan, setSimPlan] = useState(simPlanForm)
+  const [extraCategoryIds, setExtraCategoryIds] = useState<string[]>([])
   const [fullProduct, setFullProduct] = useState<Product>()
   const [loadError, setLoadError] = useState<string>()
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -336,6 +337,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
         id, backendId: id, name, price, quantity, cashPrice: String(cashPrice ?? ''), tabbyPrice: String(tabbyPrice ?? ''),
       })))
       setSimPlan(simPlanForm(data.simPlan))
+      setExtraCategoryIds((data.categoryIds ?? []).filter((id) => id !== data.categoryId))
       setMediaPreview(data.image || null)
       setFullProduct(data)
     }).catch((error: unknown) => {
@@ -351,6 +353,9 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
   // ── Watched form fields ───────────────────────────────────────────────────
 
   const isSim = form.watch('productType') === 'sim'
+  const mainCategoryId = form.watch('categoryId')
+  // An API without several categories sends none back, so the picker would not save.
+  const supportsExtraCategories = !productId || fullProduct?.categoryIds !== undefined
   const includesTax = form.watch('includesTax')
   const hasExtraSim = form.watch('hasExtraSim')
   const requiresShipping = form.watch('requiresShipping')
@@ -415,6 +420,15 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
         const encoded = typeof value === "boolean" ? String(Number(value)) : String(value ?? "")
         fd.append(field, key === "discountPrice" && value === 0 ? "" : encoded)
       }
+      // Sent only when the set changes; an empty value clears it.
+      const extras = extraCategoryIds.filter((id) => id !== data.categoryId)
+      const savedExtras = (fullProduct?.categoryIds ?? []).filter((id) => id !== fullProduct?.categoryId)
+      const extrasChanged = supportsExtraCategories
+        && (extras.length !== savedExtras.length || extras.some((id) => !savedExtras.includes(id)))
+      if (extrasChanged) {
+        if (extras.length === 0) fd.append("category_ids", "")
+        else extras.forEach((id) => fd.append("category_ids[]", id))
+      }
       if (!productId) {
         fd.append("active_on_app", "1")
         fd.append("active_on_website", "1")
@@ -426,6 +440,9 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
         Array.isArray(value) && value.length === 0 ? undefined : value,
       ))
       const product = await ProductService.saveFromEditor(fd, productId)
+      if (extrasChanged && product.categoryIds === undefined) {
+        toast.error('تم حفظ المنتج دون الفئات الإضافية', 'الخادم الحالي لا يدعم أكثر من فئة للمنتج.')
+      }
       try {
         if (plan) await SimPlanService.save(product.id, plan)
         else if (planChanged && savedPlan) await SimPlanService.remove(product.id)
@@ -881,6 +898,34 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                       }}
                     />
                   </div>
+
+                  {supportsExtraCategories && categories.length > 1 && (
+                    <fieldset className="mt-3 min-w-0">
+                      <legend style={{ ...fieldLabel, fontSize: '11px' }}>
+                        فئات إضافية{extraCategoryIds.some((id) => id !== mainCategoryId) && ` (${extraCategoryIds.filter((id) => id !== mainCategoryId).length})`}
+                      </legend>
+                      <div className="max-h-40 overflow-y-auto rounded-lg border px-3 py-1" style={{ borderColor: '#E2E4E9' }}>
+                        {categories.filter((c) => String(c.id) !== mainCategoryId).map((c) => (
+                          <label key={c.id} className="flex items-center gap-2 py-1.5 text-[13px] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 flex-shrink-0 accent-[#1B2A8C]"
+                              checked={extraCategoryIds.includes(String(c.id))}
+                              onChange={(e) => {
+                                const id = String(c.id)
+                                const { checked } = e.target
+                                setExtraCategoryIds((prev) => checked ? [...prev, id] : prev.filter((other) => other !== id))
+                              }}
+                            />
+                            <span className="min-w-0 break-words">{c.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <p className="mt-1 text-[11px]" style={{ color: '#9CA3AF' }}>
+                        يظهر المنتج في هذه الفئات أيضاً، وتبقى «الفئة» أعلاه هي الأساسية.
+                      </p>
+                    </fieldset>
+                  )}
                 </div>
 
                 {isSim && (

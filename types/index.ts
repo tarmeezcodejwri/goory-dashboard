@@ -66,6 +66,8 @@ export interface Product {
   lowStockThreshold: number
   categoryId: string
   categoryName: string
+  /** Every category, the main one included. Undefined when the API does not send them. */
+  categoryIds?: string[]
   image: string
   images: string[]
   status: ProductStatus
