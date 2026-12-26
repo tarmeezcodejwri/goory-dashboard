@@ -111,7 +111,10 @@ export default function OrdersPage() {
       accessorKey: 'status',
       header: 'الحالة',
       cell: ({ row }) => (
-        <StatusBadge status={row.getValue('status')} type="order" />
+        <StatusBadge status={row.original.status} type="order" label={
+          row.original.fulfillmentMethod === 'pickup' ? (row.original.status === 'shipped' ? 'جاهز للاستلام' : row.original.status === 'delivered' ? 'تم الاستلام' : undefined)
+            : row.original.fulfillmentMethod === 'digital' && row.original.status === 'delivered' ? 'تم التنفيذ' : undefined
+        } />
       ),
     },
     {

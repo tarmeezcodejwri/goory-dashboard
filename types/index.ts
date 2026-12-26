@@ -65,6 +65,7 @@ export interface Product {
   stock: number
   lowStockThreshold: number
   categoryId: string
+  categoryIds?: string[]
   categoryName: string
   image: string
   images: string[]
@@ -116,6 +117,7 @@ export interface OrderItem {
 }
 
 export interface Order {
+  previousStatus?: OrderStatus
   id: string
   orderNumber: string
   customerName: string

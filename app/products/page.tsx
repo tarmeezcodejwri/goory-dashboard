@@ -154,7 +154,7 @@ export default function ProductsPage() {
       await write()
       toast.success(message)
     } catch (error) {
-      toast.error('تعذر حفظ الفئات', error instanceof ApiError ? error.message : 'حاول مرة أخرى')
+      toast.error(categoryToDelete ? 'تعذر حذف التصنيف' : 'تعذر حفظ الفئات', error instanceof ApiError ? error.message : 'حاول مرة أخرى')
     } finally {
       setCategoryToDelete(null)
       await fetchCategories()

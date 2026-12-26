@@ -9,6 +9,7 @@ import {
 } from '@/lib/constants'
 
 interface StatusBadgeProps {
+  label?: string
   status: string
   type?: 'order' | 'payment' | 'customer' | 'coupon' | 'product' | 'invoice'
   className?: string
@@ -23,7 +24,7 @@ const STATUS_MAPS: Record<string, Record<string, { label: string; className: str
   invoice: INVOICE_STATUS_MAP,
 }
 
-export function StatusBadge({ status, type = 'order', className }: StatusBadgeProps) {
+export function StatusBadge({ label, status, type = 'order', className }: StatusBadgeProps) {
   const map = STATUS_MAPS[type] || ORDER_STATUS_MAP
   const config = map[status] || { label: status, className: 'bg-slate-100 text-slate-600' }
 
@@ -35,7 +36,7 @@ export function StatusBadge({ status, type = 'order', className }: StatusBadgePr
         className
       )}
     >
-      {config.label}
+      {label ?? config.label}
     </span>
   )
 }

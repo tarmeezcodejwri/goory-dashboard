@@ -34,8 +34,8 @@ const productSchema = z.object({
   metaDescription: z.string().optional(),
   description: z.string().optional(),
   productType: z.enum(['sim', 'mobile', 'other']),
-  categoryId: z.string().min(1, 'الفئة مطلوبة'),
-  brandId: z.string().min(1, 'العلامة التجارية مطلوبة'),
+  categoryIds: z.array(z.string()),
+  brandId: z.string(),
   // Badges — UI checkboxes mapped to generic backend badge objects
   badgeBestSeller: z.boolean(),
   badgeNewArrival: z.boolean(),
@@ -140,7 +140,7 @@ function buildDefaults(p?: Partial<Product>): ProductFormData {
     metaDescription: p?.metaDescription ?? '',
     description: p?.description ?? '',
     productType: (p?.productType ?? 'other') as 'sim' | 'mobile' | 'other',
-    categoryId: String(p?.categoryId ?? ''),
+    categoryIds: p?.categoryIds ?? (p?.categoryId ? [String(p.categoryId)] : []),
     brandId: String(p?.brandId ?? ''),
     basePrice: p?.basePrice ?? p?.price ?? 0,
     cashPrice: String(p?.cashPrice ?? ''),
@@ -276,9 +276,9 @@ function buildCatalogChanges(data: ProductFormData, variants: Variant[], product
       if (Object.keys(fields).length > 0) options.update.push({ id: original.id, ...fields })
     } else options.create.push({ name: variant.name.trim(), price: variant.price, cash_price: variant.cashPrice || null, tabby_price: variant.tabbyPrice || null, quantity: variant.quantity })
   }
-  options.delete.push(...previousOptions.keys())
+  const retired = Array.from(previousOptions.keys())
 
-  return { badges, highlights, options }
+  return { badges, highlights, options: { ...options, retire: retired } }
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -400,9 +400,12 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
       const plan = planChanged ? simPlanPayload(planForm) : null
       const fd = new FormData()
       const defaults = buildDefaults(fullProduct)
+      if (!fullProduct || JSON.stringify(data.categoryIds) !== JSON.stringify(defaults.categoryIds)) {
+        fd.append("category_ids", JSON.stringify(data.categoryIds.map(Number)))
+      }
       const values = [
         ["name_ar", "nameAr"], ["name_en", "nameEn"], ["product_type", "productType"],
-        ["category_id", "categoryId"], ["brand_id", "brandId"], ["base_price", "basePrice"],
+        ["brand_id", "brandId"], ["base_price", "basePrice"],
         ["cash_price", "cashPrice"], ["tabby_price", "tabbyPrice"],
         ["cost_price", "cost"], ["sale_price", "discountPrice"], ["quantity", "quantity"],
         ["is_vat_included", "includesTax"], ["has_extra_sim", "hasExtraSim"],
@@ -830,28 +833,34 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                     {/* Category */}
                     <FormField
                       control={form.control}
-                      name="categoryId"
-                      render={({ field }) => {
-                        const selectedCat = categories.find((c) => String(c.id) === String(field.value))
-                        return (
-                          <FormItem className="col-span-2 row-start-2 min-w-0">
-                            <label style={{ ...fieldLabel, fontSize: '11px' }}>
-                              الفئة <span style={{ color: '#EF4444' }}>*</span>
-                            </label>
-                            <Select value={field.value} onValueChange={field.onChange}>
-                              <SelectTrigger className="w-full text-right" style={{ ...fieldInput, paddingLeft: '8px', paddingRight: '12px' }} dir="rtl">
-                                <SelectValue title={selectedCat?.name} placeholder="اختر الفئة">{selectedCat ? selectedCat.name : 'اختر الفئة'}</SelectValue>
-                              </SelectTrigger>
-                              <SelectContent dir="rtl">
-                                {categories.map((c) => (
-                                  <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )
-                      }}
+                      name="categoryIds"
+                      render={({ field }) => (
+                        <FormItem className="col-span-2 row-start-2 min-w-0">
+                          <fieldset className="space-y-2">
+                            <legend style={{ ...fieldLabel, fontSize: '11px' }}>التصنيفات (اختياري)</legend>
+                            <div className="flex flex-wrap gap-1">
+                              {field.value.map(id => {
+                                const name = categories.find(c => String(c.id) === id)?.name ?? id
+                                return <button type="button" key={id} aria-label={'إزالة ' + name}
+                                  className="rounded-md bg-indigo-50 px-2 py-1 text-xs text-indigo-900"
+                                  onClick={() => field.onChange(field.value.filter(value => value !== id))}>{name} ×</button>
+                              })}
+                            </div>
+                            <div className="max-h-40 overflow-y-auto rounded-md border p-2">
+                              {categories.map(c => {
+                                const id = String(c.id)
+                                return <label key={id} className="flex cursor-pointer items-center gap-2 py-1.5 text-xs">
+                                  <input type="checkbox" checked={field.value.includes(id)}
+                                    onChange={event => field.onChange(event.target.checked
+                                      ? [...field.value, id] : field.value.filter(value => value !== id))} />
+                                  {c.name}
+                                </label>
+                              })}
+                            </div>
+                          </fieldset>
+                          <FormMessage />
+                        </FormItem>
+                      )}
                     />
 
                     {/* Brand */}
@@ -863,13 +872,14 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                         return (
                           <FormItem>
                             <label style={{ ...fieldLabel, fontSize: '11px' }}>
-                              العلامة التجارية <span style={{ color: '#EF4444' }}>*</span>
+                              العلامة التجارية (اختياري)
                             </label>
                             <Select value={field.value} onValueChange={field.onChange}>
                               <SelectTrigger className="w-full text-right" style={{ ...fieldInput, paddingLeft: '8px', paddingRight: '12px' }} dir="rtl">
                                 <SelectValue placeholder="اختر العلامة">{selectedBrd ? selectedBrd.name : 'اختر العلامة'}</SelectValue>
                               </SelectTrigger>
                               <SelectContent dir="rtl">
+                                <SelectItem value="">بدون علامة تجارية</SelectItem>
                                 {brands.map((b) => (
                                   <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
                                 ))}
@@ -987,7 +997,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                     ))}
                   </div>
                   <p className="mt-2 mb-3 text-right text-[11px] text-gray-500">
-                    يُطبّق الأقل من سعر الكاش والعرض الساري. سعر تابي مستقل. الفراغ أو الصفر يعني استخدام الأساسي للكاش والكاش الفعلي لتابي. لكل خيار أسعاره الخاصة. تُطبّق الكوبونات على الطريقتين.
+                    يُطبّق الأقل من سعر الكاش والعرض الساري. سعر تابي مستقل. يُستخدم السعر الأساسي عند ترك الكاش فارغًا. ترك سعر تابي فارغًا يعطّل التقسيط للمنتج وكل خياراته. لكل خيار أسعاره الخاصة. تُطبّق الكوبونات على الطريقتين.
                   </p>
 
                   {/* VAT Toggle */}
@@ -1062,6 +1072,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                       يحتاج شريحة إضافية (SIM)
                     </span>
                     <Switch
+                      aria-label="يحتاج شريحة إضافية"
                       checked={hasExtraSim}
                       onCheckedChange={(checked) => form.setValue('hasExtraSim', checked)}
                       className="data-[state=checked]:bg-[#1B2A8C]"
