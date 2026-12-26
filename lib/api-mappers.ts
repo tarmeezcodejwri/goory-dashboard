@@ -15,6 +15,7 @@ import type {
   ProductHighlight,
   ProductOption,
   Order,
+  DeliveryGroup,
   OrderItem,
   Customer,
   Category,
@@ -182,6 +183,11 @@ function formatShippingAddress(address: unknown): string {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+function formatBranch(branch: any): string | undefined {
+  return branch ? [branch.nameAr, branch.addressAr].filter(Boolean).map(String).join(' — ') : undefined
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function mapOrder(raw: any): Order {
   const mappedStatus = _mapOrderStatus(str(raw.orderStatus ?? raw.status ?? 'pending'));
 
@@ -205,8 +211,16 @@ export function mapOrder(raw: any): Order {
     paymentStatus: (raw.paymentStatus ?? 'pending') as Order['paymentStatus'],
     paymentMethod: str(raw.paymentMethodName ?? raw.paymentMethod ?? ''),
     fulfillmentMethod: (['shipping', 'pickup', 'digital'] as const).find((m) => m === raw.fulfillmentMethod) ?? 'shipping',
-    pickupBranch: raw.pickupBranch
-      ? [raw.pickupBranch.nameAr, raw.pickupBranch.addressAr].filter(Boolean).map(String).join(' — ')
+    pickupBranch: formatBranch(raw.pickupBranch),
+    deliveryGroups: Array.isArray(raw.deliveryGroups)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ? raw.deliveryGroups.map((group: any): DeliveryGroup => ({
+          code: group.code === 'sim' ? 'sim' : 'shipping',
+          method: group.method ?? null,
+          fee: num(group.fee ?? 0),
+          status: _mapOrderStatus(str(group.status)),
+          pickupBranch: formatBranch(group.pickupBranch),
+        }))
       : undefined,
     simDelivery: (['local_delivery', 'nationwide_shipping', 'branch_pickup', 'esim'] as const).find((m) => m === raw.simDelivery?.method)
       ? {
@@ -215,6 +229,7 @@ export function mapOrder(raw: any): Order {
           questionAnswer: raw.simDelivery.questionAnswer === 'yes' || raw.simDelivery.questionAnswer === 'no' ? raw.simDelivery.questionAnswer : undefined,
           policyVersion: raw.simDelivery.policyVersion == null ? undefined : num(raw.simDelivery.policyVersion),
           policyAcceptedAt: raw.simDelivery.policyAcceptedAt ? new Date(raw.simDelivery.policyAcceptedAt) : undefined,
+          fee: raw.simDelivery.fee == null ? undefined : num(raw.simDelivery.fee),
         }
       : undefined,
     shippingAddress: formatShippingAddress(raw.shippingAddress),

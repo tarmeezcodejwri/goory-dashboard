@@ -14,6 +14,7 @@ import { OrderDetailsModal } from '@/components/modals/order-details-modal'
 import { CurrencyAmount } from '@/components/shared/currency-amount'
 import { OrderService } from '@/lib/api-services'
 import { usePaginatedList } from '@/hooks/use-paginated-list'
+import { separateParcel } from '@/lib/delivery-groups'
 import type { Order } from '@/types'
 
 function formatArabicDate(date: Date | string): string {
@@ -110,9 +111,20 @@ export default function OrdersPage() {
     {
       accessorKey: 'status',
       header: 'الحالة',
-      cell: ({ row }) => (
-        <StatusBadge status={row.getValue('status')} type="order" />
-      ),
+      cell: ({ row }) => {
+        const separate = separateParcel(row.original)
+        const parcel = separate && separate.parcel.status !== row.original.status ? separate.parcel.status : null
+        return (
+          <div className="space-y-1">
+            <StatusBadge status={row.getValue('status')} type="order" />
+            {parcel && (
+              <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                الشحنة: <StatusBadge status={parcel} type="order" />
+              </div>
+            )}
+          </div>
+        )
+      },
     },
     {
       id: 'actions',

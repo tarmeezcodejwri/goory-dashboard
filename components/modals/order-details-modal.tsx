@@ -21,6 +21,7 @@ import { useToast } from '@/hooks/use-toast'
 import { ApiError } from '@/lib/api-client'
 import { OrderActionsPanel } from '@/components/modals/order-actions-panel'
 import { OrderReturnsPanel } from '@/components/shared/order-returns-panel'
+import { separateParcel } from '@/lib/delivery-groups'
 
 interface OrderDetailsModalProps {
   open: boolean
@@ -91,14 +92,19 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
 
   // Use full order if available, otherwise fall back to list-level order
   const displayOrder = fullOrder ?? order
-  const status = selectedStatus ?? displayOrder.status
+  // With the SIM handed over apart, the status control moves the parcel, not the order.
+  const separate = separateParcel(displayOrder)
+  const movable = separate && displayOrder.status !== 'cancelled' ? separate.parcel.status : displayOrder.status
+  const status = selectedStatus ?? movable
   const requiresPayment = displayOrder.paymentStatus !== 'paid' && (
     displayOrder.paymentMethodCode === 'bank_transfer' ||
     ['edfapay', 'tabby', 'moyasar'].includes(displayOrder.paymentGateway ?? '') ||
     displayOrder.paymentStatus === 'refunded' || displayOrder.paymentStatus === 'failed'
   )
-  const allowed = (fullOrder ? nextStatuses[fullOrder.status] ?? [] : [])
+  const allowed = (fullOrder ? nextStatuses[movable] ?? [] : [])
     .filter((next) => !requiresPayment || next === 'cancelled')
+    // A handed-over SIM cannot be taken back, so the server refuses to cancel.
+    .filter((next) => next !== 'cancelled' || separate?.sim.status !== 'delivered')
   const timelineSteps = [
     { label: 'تم إنشاء الطلب', date: formatDate(displayOrder.createdAt), done: true },
     { label: 'تم تأكيد الدفع', date: displayOrder.paymentStatus === 'paid' ? 'تم الدفع' : '', done: displayOrder.paymentStatus === 'paid' },
@@ -152,7 +158,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
               else setStatus(value ?? undefined)
             }}>
               <SelectTrigger
-                aria-label="حالة الطلب"
+                aria-label={separate ? 'حالة الشحنة' : 'حالة الطلب'}
                 title={requiresPayment ? 'يجب التحقق من السداد قبل تنفيذ الطلب' : undefined}
                 className="h-9 w-auto gap-1 px-2 text-xs sm:px-3"
                 style={{ border: '1px solid #E2E4E9', borderRadius: '8px' }}
@@ -160,7 +166,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                 <SelectValue placeholder="اختر الحاله" />
               </SelectTrigger>
               <SelectContent dir="rtl">
-                {[displayOrder.status, ...allowed].map((value) => (
+                {[movable, ...allowed].map((value) => (
                   <SelectItem key={value} value={value}>{statusLabels[value]}</SelectItem>
                 ))}
               </SelectContent>
@@ -342,7 +348,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                     {displayOrder.simDelivery.city ? ` — ${displayOrder.simDelivery.city}` : ''}
                   </p>
                   <p className="text-[12px] text-right" style={{ color: '#374151' }}>
-                    رسوم التسليم: {displayOrder.shippingCost.toLocaleString('en-US')} ر.س
+                    رسوم التسليم: {(displayOrder.simDelivery.fee ?? displayOrder.shippingCost).toLocaleString('en-US')} ر.س
                   </p>
                   {displayOrder.simDelivery.questionAnswer && (
                     <p className="text-[12px] text-right" style={{ color: '#374151' }}>
@@ -363,6 +369,26 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
               ) : displayOrder.fulfillmentMethod === 'digital' ? null : (
                 <p className="text-[12px] text-right" style={{ color: '#374151' }}>
                   {displayOrder.shippingAddress || 'لا يوجد عنوان شحن'}
+                </p>
+              )}
+              {(displayOrder.deliveryGroups?.length ?? 0) > 1 && (
+                <ul className="space-y-1.5 border-t border-goory-border pt-2 text-right text-[12px]" style={{ color: '#374151' }}>
+                  {displayOrder.deliveryGroups!.map((group) => (
+                    <li key={group.code}>
+                      <p className="font-medium" style={{ color: '#111827' }}>
+                        {group.code === 'sim' ? 'الشريحة' : 'المنتجات المشحونة'}: {statusLabels[group.status]}
+                      </p>
+                      {group.code === 'sim' && group.method && group.method !== 'shipping' && (
+                        <p>{SIM_DELIVERY_LABELS[group.method]}{group.pickupBranch ? ` — ${group.pickupBranch}` : ''}</p>
+                      )}
+                      <p>الرسوم: {group.fee.toLocaleString('en-US')} ر.س</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {separate && (
+                <p className="text-right text-[11px]" style={{ color: '#6A7282' }}>
+                  حالة الطلب ({statusLabels[displayOrder.status]}) تتبع الجزء المتأخر. قائمة الحالة أعلى النافذة تحرّك الشحنة، والشريحة تُنهى من قائمة تنفيذ الشرائح.
                 </p>
               )}
               <div className="flex items-center gap-2">

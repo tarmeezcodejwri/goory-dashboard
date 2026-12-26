@@ -117,6 +117,16 @@ export interface OrderItem {
   total: number
 }
 
+/** One part of an order that is delivered its own way */
+export interface DeliveryGroup {
+  code: 'sim' | 'shipping'
+  method: 'local_delivery' | 'nationwide_shipping' | 'branch_pickup' | 'esim' | 'shipping' | null
+  fee: number
+  status: OrderStatus
+  /** "Branch name — address" when this part is picked up */
+  pickupBranch?: string
+}
+
 export interface Order {
   id: string
   orderNumber: string
@@ -149,7 +159,11 @@ export interface Order {
     questionAnswer?: 'yes' | 'no'
     policyVersion?: number
     policyAcceptedAt?: Date
+    /** The SIM's own fee; shippingCost is the whole order's */
+    fee?: number
   }
+  /** Absent on orders placed before delivery groups */
+  deliveryGroups?: DeliveryGroup[]
   shippingAddress: string
   notes?: string
   trackingNumber?: string
