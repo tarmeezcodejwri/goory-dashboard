@@ -58,18 +58,18 @@ test("completed queue entries can return to work, with both counters reloaded", 
   assert.equal(reverts, 1);
 });
 
-test("the editor selects a hidden child independently and permits removing the last category", async t => {
+test("the editor picks a hidden child as an extra category and permits removing it", async t => {
   const page = await admin(t, "/products", {
     "/categories": () => [{ id: 1, name_ar: "الأب", name_en: "Parent", is_active: true },
       { id: 2, name_ar: "الفرع", name_en: "Child", parent_id: 1, is_active: false }],
   });
   await page.getByRole("button", { name: "إضافة منتج" }).first().click();
-  const group = page.getByRole("group", { name: /التصنيفات/ });
+  const group = page.getByRole("group", { name: /فئات إضافية/ });
   await group.getByRole("checkbox", { name: "الأب", exact: true }).check();
-  await group.getByRole("checkbox", { name: /الأب.*الفرع.*مخفي/ }).check();
-  await group.getByRole("button", { name: "إزالة الأب", exact: true }).click();
+  await group.getByRole("checkbox", { name: /الفرع/ }).check();
+  await group.getByRole("checkbox", { name: "الأب", exact: true }).uncheck();
   assert.equal(await group.locator("input:checked").count(), 1);
-  await group.getByRole("button", { name: /إزالة .*الفرع/ }).click();
+  await group.getByRole("checkbox", { name: /الفرع/ }).uncheck();
   assert.equal(await group.locator("input:checked").count(), 0);
   await page.getByText(/العلامة التجارية \(اختياري\)/).waitFor();
 });
