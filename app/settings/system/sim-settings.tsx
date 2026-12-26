@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError, apiRequest } from '@/lib/api-client'
+import { CarrierService, type Carrier } from '@/lib/storefront-service'
 import { BranchService, type Branch } from '@/lib/content-service'
 
 // apiRequest converts keys: the API's snake_case arrives and leaves as camelCase.
@@ -23,7 +24,7 @@ interface SimSettingsData {
     localDelivery: { enabled: boolean; fee: number; cities: string[] }
     nationwideShipping: { enabled: boolean; fee: number; cities: string[] }
     branchPickup: { enabled: boolean; fee: number; branchIds: number[] }
-    esim: { enabled: boolean; fee: number }
+    esim: { enabled: boolean; fee: number; carrierFees?: { carrierId: number; fee: number }[] }
   }
 }
 
@@ -38,6 +39,7 @@ interface Draft {
   questionTextAr: string
   questionTextEn: string
   policyVersion: number
+  fees: Record<number, string>
   methods: Record<MethodKey, { enabled: boolean; fee: string; cities: string; branchIds: number[] }>
 }
 
@@ -58,6 +60,7 @@ function toDraft(data: SimSettingsData): Draft {
     policyTextAr: data.policyTextAr ?? '',
     policyTextEn: data.policyTextEn ?? '',
     requiresConsent: data.requiresConsent,
+    fees: Object.fromEntries((data.methods.esim.carrierFees ?? []).map(row => [row.carrierId, String(row.fee)])),
     questionEnabled: data.questionEnabled,
     questionTextAr: data.questionTextAr ?? '',
     questionTextEn: data.questionTextEn ?? '',
@@ -89,13 +92,17 @@ function toPayload(draft: Draft) {
       localDelivery: { enabled: m.localDelivery.enabled, fee: Number(m.localDelivery.fee), cities: lines(m.localDelivery.cities) },
       nationwideShipping: { enabled: m.nationwideShipping.enabled, fee: Number(m.nationwideShipping.fee), cities: lines(m.nationwideShipping.cities) },
       branchPickup: { enabled: m.branchPickup.enabled, fee: Number(m.branchPickup.fee), branchIds: m.branchPickup.branchIds },
-      esim: { enabled: m.esim.enabled, fee: Number(m.esim.fee) },
+      esim: {
+        enabled: m.esim.enabled, fee: Number(m.esim.fee),
+        carrierFees: Object.entries(draft.fees).filter(([, fee]) => fee !== '').map(([id, fee]) => ({ carrierId: Number(id), fee: Number(fee) })),
+      },
     },
   }
 }
 
 export function SimSettings() {
   const [draft, setDraft] = useState<Draft | 'failed' | null>(null)
+  const [carriers, setCarriers] = useState<Carrier[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
   const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
@@ -106,11 +113,13 @@ export function SimSettings() {
     const controller = new AbortController()
     void Promise.all([
       apiRequest<SimSettingsData>('/settings/sim', { signal: controller.signal }),
+      CarrierService.list(controller.signal).catch(() => null),
       BranchService.list(controller.signal).catch(() => null),
     ])
-      .then(([{ success, data }, branchList]) => {
+      .then(([{ success, data }, carrierList, branchList]) => {
         if (!success || !data) throw new Error('Missing SIM settings')
         if (controller.signal.aborted) return
+        setCarriers(carrierList?.data ?? [])
         setBranches(branchList?.data ?? [])
         setDraft(toDraft(data))
       })
@@ -187,11 +196,24 @@ export function SimSettings() {
                       <Switch aria-labelledby={`sim-${key}-label`} checked={method.enabled} onChange={(enabled) => update({ enabled })} />
                     </div>
                     <p className="text-xs text-slate-500">{hint}</p>
-                    <label className="grid gap-1.5 text-sm text-slate-700 sm:max-w-xs">
+                    {key === 'esim' ? (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {carriers.length === 0 && <p role="alert">تعذّر عرض المشغّلين. راجع صلاحيات الكتالوج وقائمة الشركات.</p>}
+                        {carriers.map(carrier => (
+                          <label key={carrier.id} className="grid gap-1.5 text-sm text-slate-700">
+                            {carrier.nameAr || carrier.nameEn} (ر.س)
+                            <Input type="number" dir="ltr" step="0.01" min="0" max="99999.99"
+                              placeholder="غير محدد" value={draft.fees[carrier.id] ?? ''}
+                              onChange={event => change({ ...draft, fees: { ...draft.fees, [carrier.id]: event.target.value } })} />
+                          </label>
+                        ))}
+                        <p className="text-xs text-slate-600 sm:col-span-2">عند ضبط الرسوم، لا يُتاح التسليم الإلكتروني لمشغّل بلا رسم. الصفر يعني مجانًا. عند ترك جميع الحقول فارغة يبقى الرسم السابق ({method.fee} ر.س).</p>
+                      </div>
+                    ) : <label className="grid gap-1.5 text-sm text-slate-700 sm:max-w-xs">
                       الرسوم (ر.س)
                       <Input type="number" dir="ltr" value={method.fee} step="0.01" min="0" max="99999.99" required
                         onChange={(event) => update({ fee: event.target.value })} />
-                    </label>
+                    </label>}
                     {(key === 'localDelivery' || key === 'nationwideShipping') && (
                       <label className="grid gap-1.5 text-sm text-slate-700">
                         المدن المسموحة

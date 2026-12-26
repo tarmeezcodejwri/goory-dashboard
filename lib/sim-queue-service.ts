@@ -56,5 +56,6 @@ export const SimQueueService = {
   },
   summary: (signal?: AbortSignal) => apiRequest<SimQueueSummary>('/sim-queue/summary', { signal }),
   start: (id: number) => apiRequest<SimQueueEntry>(`/sim-queue/${id}/start`, { method: 'POST' }),
+  revert: (id: number) => apiRequest<SimQueueEntry>(`/sim-queue/${id}/revert`, { method: 'POST' }),
   complete: (id: number) => apiRequest<SimQueueEntry>(`/sim-queue/${id}/complete`, { method: 'POST' }),
 }

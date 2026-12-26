@@ -128,6 +128,7 @@ export interface DeliveryGroup {
 }
 
 export interface Order {
+  previousStatus?: OrderStatus
   id: string
   orderNumber: string
   customerName: string

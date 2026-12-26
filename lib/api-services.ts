@@ -229,13 +229,19 @@ export const OrderService = {
    * Update order status.
    * @param cancellationReason — required by backend when status = 'cancelled'
    */
+  async revertStatus(id: string) {
+    return apiRequest<unknown>(`/orders/${id}/revert`, { method: 'POST' });
+  },
+
   async updateStatus(
     id: string,
     status: string,
-    cancellationReason?: string
+    cancellationReason?: string,
+    shipment?: { carrier: string; trackingNumber: string; trackingUrl: string | null }
   ): Promise<ApiResponseEnvelope<Order>> {
     const backendStatus = status === 'processing' ? 'confirmed' : status;
     const body: Record<string, unknown> = { status: backendStatus };
+    if (shipment) body.shipment = shipment;
     if (cancellationReason) {
       body.cancellationReason = cancellationReason;
     }

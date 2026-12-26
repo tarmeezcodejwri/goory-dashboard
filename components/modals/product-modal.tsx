@@ -34,8 +34,8 @@ const productSchema = z.object({
   metaDescription: z.string().optional(),
   description: z.string().optional(),
   productType: z.enum(['sim', 'mobile', 'other']),
-  categoryId: z.string().min(1, 'الفئة مطلوبة'),
-  brandId: z.string().min(1, 'العلامة التجارية مطلوبة'),
+  categoryId: z.string(),
+  brandId: z.string(),
   // Badges — UI checkboxes mapped to generic backend badge objects
   badgeBestSeller: z.boolean(),
   badgeNewArrival: z.boolean(),
@@ -276,9 +276,10 @@ function buildCatalogChanges(data: ProductFormData, variants: Variant[], product
       if (Object.keys(fields).length > 0) options.update.push({ id: original.id, ...fields })
     } else options.create.push({ name: variant.name.trim(), price: variant.price, cash_price: variant.cashPrice || null, tabby_price: variant.tabbyPrice || null, quantity: variant.quantity })
   }
-  options.delete.push(...previousOptions.keys())
+  // A removed option is retired, so old carts and orders still read it.
+  const retired = Array.from(previousOptions.keys())
 
-  return { badges, highlights, options }
+  return { badges, highlights, options: { ...options, retire: retired } }
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -853,13 +854,14 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                         return (
                           <FormItem className="col-span-2 row-start-2 min-w-0">
                             <label style={{ ...fieldLabel, fontSize: '11px' }}>
-                              الفئة <span style={{ color: '#EF4444' }}>*</span>
+                              الفئة (اختياري)
                             </label>
                             <Select value={field.value} onValueChange={field.onChange}>
                               <SelectTrigger className="w-full text-right" style={{ ...fieldInput, paddingLeft: '8px', paddingRight: '12px' }} dir="rtl">
                                 <SelectValue title={selectedCat?.name} placeholder="اختر الفئة">{selectedCat ? selectedCat.name : 'اختر الفئة'}</SelectValue>
                               </SelectTrigger>
                               <SelectContent dir="rtl">
+                                <SelectItem value="">بدون فئة</SelectItem>
                                 {categories.map((c) => (
                                   <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
                                 ))}
@@ -880,13 +882,14 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                         return (
                           <FormItem>
                             <label style={{ ...fieldLabel, fontSize: '11px' }}>
-                              العلامة التجارية <span style={{ color: '#EF4444' }}>*</span>
+                              العلامة التجارية (اختياري)
                             </label>
                             <Select value={field.value} onValueChange={field.onChange}>
                               <SelectTrigger className="w-full text-right" style={{ ...fieldInput, paddingLeft: '8px', paddingRight: '12px' }} dir="rtl">
                                 <SelectValue placeholder="اختر العلامة">{selectedBrd ? selectedBrd.name : 'اختر العلامة'}</SelectValue>
                               </SelectTrigger>
                               <SelectContent dir="rtl">
+                                <SelectItem value="">بدون علامة تجارية</SelectItem>
                                 {brands.map((b) => (
                                   <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
                                 ))}
@@ -1107,6 +1110,7 @@ export function ProductModal({ open, onOpenChange, initialData, onSave, external
                       يحتاج شريحة إضافية (SIM)
                     </span>
                     <Switch
+                      aria-label="يحتاج شريحة إضافية"
                       checked={hasExtraSim}
                       onCheckedChange={(checked) => form.setValue('hasExtraSim', checked)}
                       className="data-[state=checked]:bg-[#1B2A8C]"

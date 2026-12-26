@@ -208,6 +208,7 @@ export function mapOrder(raw: any): Order {
     walletAmount: num(raw.walletAmount ?? 0),
     amountDue: raw.amountDue == null ? undefined : num(raw.amountDue),
     status: mappedStatus,
+    previousStatus: raw.previousStatus ? _mapOrderStatus(str(raw.previousStatus)) : undefined,
     paymentStatus: (raw.paymentStatus ?? 'pending') as Order['paymentStatus'],
     paymentMethod: str(raw.paymentMethodName ?? raw.paymentMethod ?? ''),
     fulfillmentMethod: (['shipping', 'pickup', 'digital'] as const).find((m) => m === raw.fulfillmentMethod) ?? 'shipping',

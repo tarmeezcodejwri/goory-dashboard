@@ -116,7 +116,10 @@ export default function OrdersPage() {
         const parcel = separate && separate.parcel.status !== row.original.status ? separate.parcel.status : null
         return (
           <div className="space-y-1">
-            <StatusBadge status={row.getValue('status')} type="order" />
+            <StatusBadge status={row.original.status} type="order" label={
+              row.original.fulfillmentMethod === 'pickup' ? (row.original.status === 'shipped' ? 'جاهز للاستلام' : row.original.status === 'delivered' ? 'تم الاستلام' : undefined)
+                : row.original.fulfillmentMethod === 'digital' && row.original.status === 'delivered' ? 'تم التنفيذ' : undefined
+            } />
             {parcel && (
               <div className="flex items-center gap-1 text-[11px] text-slate-500">
                 الشحنة: <StatusBadge status={parcel} type="order" />

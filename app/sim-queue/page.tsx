@@ -92,11 +92,13 @@ export default function SimQueuePage() {
 
   const act = async (entry: SimQueueEntry) => {
     const starting = entry.status === 'waiting'
-    if (!starting && !window.confirm(`تأكيد إنهاء تنفيذ الطلب ${entry.order.orderNumber}؟`)) return
+    const reverting = entry.status === 'done'
+    if (reverting && !window.confirm('إرجاع الطلب إلى قيد التنفيذ؟ لن يُلغى التفعيل لدى المشغّل.')) return
+    if (!starting && !reverting && !window.confirm(`تأكيد إنهاء تنفيذ الطلب ${entry.order.orderNumber}؟`)) return
     setBusyId(entry.id)
     try {
-      await (starting ? SimQueueService.start(entry.id) : SimQueueService.complete(entry.id))
-      toast.success(starting ? 'بدأ تنفيذ الطلب' : 'تم تنفيذ الطلب')
+      await (reverting ? SimQueueService.revert(entry.id) : starting ? SimQueueService.start(entry.id) : SimQueueService.complete(entry.id))
+      toast.success(reverting ? 'تم التراجع عن التنفيذ' : starting ? 'بدأ تنفيذ الطلب' : 'تم تنفيذ الطلب')
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'تعذّر تحديث الطلب')
     } finally {
@@ -170,7 +172,7 @@ export default function SimQueuePage() {
                   <p>
                     {DELIVERY_LABELS[entry.order.deliveryMethod] ?? entry.order.deliveryMethod}
                     {entry.order.branchName ? ` — ${entry.order.branchName}` : entry.order.city ? ` — ${entry.order.city}` : ''}
-                    {entry.order.questionAnswer === 'yes' && ' · يريد شريحة إضافية'}
+                    {entry.order.questionAnswer === 'yes' && ' · إجابة العميل نعم'}
                   </p>
                   <ul className="text-muted-foreground">
                     {entry.products.map((product, index) => (
@@ -182,11 +184,11 @@ export default function SimQueuePage() {
                     {entry.startedBy && ` · بدأه ${entry.startedBy}`}
                     {entry.completedBy && ` · أنهاه ${entry.completedBy}`}
                   </p>
-                  {(entry.status === 'waiting' || entry.status === 'in_progress') && (
+                  {(entry.status === 'waiting' || entry.status === 'in_progress' || (entry.status === 'done' && entry.completedBy)) && (
                     <Button className="min-h-11 w-full sm:w-auto" variant={entry.status === 'waiting' ? 'outline' : 'default'}
                       disabled={busyId !== null} onClick={() => act(entry)}>
                       {busyId === entry.id && <Loader2 className="h-4 w-4 animate-spin" />}
-                      {entry.status === 'waiting' ? 'بدء التنفيذ' : 'تم التنفيذ'}
+                      {entry.status === 'done' ? 'تراجع عن التنفيذ' : entry.status === 'waiting' ? 'بدء التنفيذ' : 'تم التنفيذ'}
                     </Button>
                   )}
                 </li>

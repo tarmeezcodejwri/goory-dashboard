@@ -43,7 +43,7 @@ const FULFILLMENT_LABELS: Record<NonNullable<Order['fulfillmentMethod']>, string
   digital: 'منتج رقمي (بدون شحن)',
 }
 
-const statusLabels: Record<OrderStatus, string> = {
+const defaultStatusLabels: Record<OrderStatus, string> = {
   pending: 'معلق',
   processing: 'قيد المعالجة',
   shipped: 'مشحون',
@@ -92,6 +92,12 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
 
   // Use full order if available, otherwise fall back to list-level order
   const displayOrder = fullOrder ?? order
+  const [tracking, setTracking] = useState<{ carrier: string; trackingNumber: string; trackingUrl: string | null }>()
+  const pickup = displayOrder.fulfillmentMethod === 'pickup'
+  const digital = displayOrder.fulfillmentMethod === 'digital'
+  const deliveryTitle = pickup ? 'الاستلام من الفرع' : digital ? 'التسليم الإلكتروني' : 'الشحن والتوصيل'
+  const statusLabels = pickup ? { ...defaultStatusLabels, shipped: 'جاهز للاستلام', delivered: 'تم الاستلام' }
+    : displayOrder.fulfillmentMethod === 'digital' ? { ...defaultStatusLabels, shipped: 'قيد التنفيذ', delivered: 'تم التنفيذ' } : defaultStatusLabels
   // With the SIM handed over apart, the status control moves the parcel, not the order.
   const separate = separateParcel(displayOrder)
   const movable = separate && displayOrder.status !== 'cancelled' ? separate.parcel.status : displayOrder.status
@@ -101,14 +107,14 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
     ['edfapay', 'tabby', 'moyasar'].includes(displayOrder.paymentGateway ?? '') ||
     displayOrder.paymentStatus === 'refunded' || displayOrder.paymentStatus === 'failed'
   )
-  const allowed = (fullOrder ? nextStatuses[movable] ?? [] : [])
+  const allowed = (fullOrder ? [...(nextStatuses[movable] ?? []), ...(fullOrder.previousStatus ? [fullOrder.previousStatus] : [])] : [])
     .filter((next) => !requiresPayment || next === 'cancelled')
     // A handed-over SIM cannot be taken back, so the server refuses to cancel.
     .filter((next) => next !== 'cancelled' || separate?.sim.status !== 'delivered')
   const timelineSteps = [
     { label: 'تم إنشاء الطلب', date: formatDate(displayOrder.createdAt), done: true },
     { label: 'تم تأكيد الدفع', date: displayOrder.paymentStatus === 'paid' ? 'تم الدفع' : '', done: displayOrder.paymentStatus === 'paid' },
-    { label: 'الشحن والتوصيل', date: statusLabels[displayOrder.status], done: displayOrder.status === 'delivered' || displayOrder.status === 'shipped' },
+    { label: deliveryTitle, date: statusLabels[displayOrder.status], done: displayOrder.status === 'delivered' || displayOrder.status === 'shipped' },
   ]
 
   function closeCancellation() {
@@ -121,10 +127,18 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
     setIsSaving(true)
     setCancellationError(undefined)
     try {
+      if (nextStatus === fullOrder?.previousStatus) {
+        await OrderService.revertStatus(order.id)
+        toast.success('تم الرجوع إلى الحالة السابقة')
+        onSave?.()
+        onOpenChange(false)
+        return
+      }
       const response = await OrderService.updateStatus(
         order.id,
         nextStatus,
         nextStatus === 'cancelled' ? cancellationReason.trim() : undefined,
+        nextStatus === 'shipped' && tracking && (tracking.carrier || tracking.trackingNumber || tracking.trackingUrl) ? tracking : undefined,
       )
       if (!response.success || !response.data) throw new Error(response.message || 'تعذّر تأكيد تحديث الطلب')
       toast.success(nextStatus === 'cancelled' ? 'تم إلغاء الطلب' : 'تم تحديث حالة الطلب بنجاح')
@@ -250,7 +264,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                 { label: 'المجموع الفرعي', value: fullOrder?.subtotal },
                 { label: 'الخصم', value: fullOrder?.discount },
                 { label: 'الضريبة', value: fullOrder?.tax },
-                { label: 'الشحن', value: fullOrder?.shippingCost },
+                { label: displayOrder.simDelivery ? 'رسوم التسليم' : 'الشحن', value: fullOrder?.shippingCost },
               ].map((row) => (
                 <div key={row.label} className="flex items-center justify-between">
                   <span className="text-[12px]" style={{ color: '#374151' }}>
@@ -336,7 +350,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
               style={{ border: '1px solid #E2E4E9', backgroundColor: '#FAFAFA' }}
             >
               <h3 className="text-[13px] font-bold text-right" style={{ color: '#111827' }}>
-                الشحن والتتبع
+                {pickup || digital ? deliveryTitle : 'الشحن والتتبع'}
               </h3>
               <p className="text-[12px] text-right font-medium" style={{ color: '#111827' }}>
                 طريقة الاستلام: {FULFILLMENT_LABELS[displayOrder.fulfillmentMethod ?? 'shipping']}
@@ -352,7 +366,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                   </p>
                   {displayOrder.simDelivery.questionAnswer && (
                     <p className="text-[12px] text-right" style={{ color: '#374151' }}>
-                      إجابة سؤال الشريحة: {displayOrder.simDelivery.questionAnswer === 'yes' ? 'نعم، يريد شريحة إضافية' : 'لا'}
+                      إجابة سؤال الشريحة: {displayOrder.simDelivery.questionAnswer === 'yes' ? 'نعم' : 'لا'}
                     </p>
                   )}
                   {displayOrder.simDelivery.policyAcceptedAt && (
@@ -376,7 +390,7 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                   {displayOrder.deliveryGroups!.map((group) => (
                     <li key={group.code}>
                       <p className="font-medium" style={{ color: '#111827' }}>
-                        {group.code === 'sim' ? 'الشريحة' : 'المنتجات المشحونة'}: {statusLabels[group.status]}
+                        {group.code === 'sim' ? 'الشريحة' : 'المنتجات المشحونة'}: {group.method === 'branch_pickup' && group.status === 'delivered' ? 'تم الاستلام' : statusLabels[group.status]}
                       </p>
                       {group.code === 'sim' && group.method && group.method !== 'shipping' && (
                         <p>{SIM_DELIVERY_LABELS[group.method]}{group.pickupBranch ? ` — ${group.pickupBranch}` : ''}</p>
@@ -391,13 +405,15 @@ function OrderDetailsDialog({ open, onOpenChange, order, onSave }: OrderDetailsM
                   حالة الطلب ({statusLabels[displayOrder.status]}) تتبع الجزء المتأخر. قائمة الحالة أعلى النافذة تحرّك الشحنة، والشريحة تُنهى من قائمة تنفيذ الشرائح.
                 </p>
               )}
-              <div className="flex items-center gap-2">
-                <span className="text-[12px]" style={{ color: '#6A7282' }}>رقم التتبع</span>
-                <bdi className="text-[12px] text-slate-700">{displayOrder.trackingNumber || 'غير متاح'}</bdi>
-              </div>
+              {!pickup && !digital && (
+                <div className="flex items-center gap-2">
+                  <span className="text-[12px]" style={{ color: '#6A7282' }}>رقم التتبع</span>
+                  <bdi className="text-[12px] text-slate-700">{displayOrder.trackingNumber || 'غير متاح'}</bdi>
+                </div>
+              )}
             </div>
 
-            {fullOrder && <OrderActionsPanel order={fullOrder} onChanged={() => { setFullOrder(null); setLoadAttempt((attempt) => attempt + 1); onSave?.() }} />}
+            {fullOrder && <OrderActionsPanel onTracking={setTracking} order={fullOrder} onChanged={() => { setTracking(undefined); setFullOrder(null); setLoadAttempt((attempt) => attempt + 1); onSave?.() }} />}
 
             <OrderReturnsPanel orderId={order.id} />
 

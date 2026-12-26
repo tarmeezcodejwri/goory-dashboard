@@ -49,6 +49,10 @@ const EVENT_LABELS: Record<string, string> = {
   bank_transfer_rejected: 'رفض التحويل البنكي',
   gateway_refund: 'استرداد عبر بوابة الدفع',
   payment_expired: 'انتهاء مهلة الدفع وإلغاء الطلب',
+  status_changed: 'تغيير حالة الطلب',
+  status_reverted: 'التراجع عن حالة الطلب',
+  sim_completed: 'تنفيذ الشرائح',
+  sim_reverted: 'تراجع عن تنفيذ الشرائح',
   shipment_updated: 'تحديث بيانات الشحنة',
   shipment_cancelled: 'إلغاء الشحنة',
   bank_transfer_proof_submitted: 'رفع العميل إيصال التحويل',
@@ -58,9 +62,10 @@ interface OrderActionsPanelProps {
   order: Order
   /** Called after the server confirmed a change; the parent reloads the order. */
   onChanged: () => void
+  onTracking?: (data: { carrier: string; trackingNumber: string; trackingUrl: string | null }) => void
 }
 
-export function OrderActionsPanel({ order, onChanged }: OrderActionsPanelProps) {
+export function OrderActionsPanel({ order, onChanged, onTracking }: OrderActionsPanelProps) {
   const canFinance = useAuthStore((state) => state.admin?.permissions.includes('finance') ?? false)
   const isProvider = PROVIDER_GATEWAYS.includes(order.paymentGateway ?? '')
   const isBankTransfer = order.paymentMethodCode === 'bank_transfer'
@@ -88,7 +93,7 @@ export function OrderActionsPanel({ order, onChanged }: OrderActionsPanelProps) 
         </p>
       )}
 
-      {order.fulfillmentMethod === 'shipping' && <ShipmentActions order={order} onChanged={onChanged} />}
+      {order.fulfillmentMethod === 'shipping' && <ShipmentActions onTracking={onTracking} order={order} onChanged={onChanged} />}
 
       {!!order.events?.length && <OrderHistory order={order} />}
     </div>
@@ -453,7 +458,7 @@ function ResolveRefundAttempt({ order, attempt, onChanged }: OrderActionsPanelPr
   )
 }
 
-function ShipmentActions({ order, onChanged }: OrderActionsPanelProps) {
+function ShipmentActions({ order, onChanged, onTracking }: OrderActionsPanelProps) {
   const { busy, run } = useServerAction(onChanged)
   const shipment = order.shipment
   const [carrier, setCarrier] = useState(shipment?.carrier ?? '')
@@ -477,9 +482,9 @@ function ShipmentActions({ order, onChanged }: OrderActionsPanelProps) {
         </a>
       )}
       <p className="text-[11px] text-right" style={{ color: '#6A7282' }}>تظهر هذه البيانات للعميل في صفحة طلبه.</p>
-      <Input value={carrier} onChange={(e) => setCarrier(e.target.value)} aria-label="شركة الشحن" placeholder="شركة الشحن" maxLength={100} className="text-[12px] h-8" />
-      <Input value={trackingNumber} onChange={(e) => setTrackingNumber(e.target.value)} aria-label="رقم التتبع" placeholder="رقم التتبع" maxLength={100} className="text-[12px] h-8" dir="ltr" />
-      <Input value={trackingUrl} onChange={(e) => setTrackingUrl(e.target.value)} aria-label="رابط التتبع" placeholder="https://..." maxLength={500} className="text-[12px] h-8" dir="ltr" aria-invalid={urlInvalid} />
+      <Input value={carrier} onChange={(e) => { setCarrier(e.target.value); onTracking?.({ carrier: e.target.value.trim(), trackingNumber: trackingNumber.trim(), trackingUrl: trackingUrl.trim() || null }) }} aria-label="شركة الشحن" placeholder="شركة الشحن" maxLength={100} className="text-[12px] h-8" />
+      <Input value={trackingNumber} onChange={(e) => { setTrackingNumber(e.target.value); onTracking?.({ carrier: carrier.trim(), trackingNumber: e.target.value.trim(), trackingUrl: trackingUrl.trim() || null }) }} aria-label="رقم التتبع" placeholder="رقم التتبع" maxLength={100} className="text-[12px] h-8" dir="ltr" />
+      <Input value={trackingUrl} onChange={(e) => { setTrackingUrl(e.target.value); onTracking?.({ carrier: carrier.trim(), trackingNumber: trackingNumber.trim(), trackingUrl: e.target.value.trim() || null }) }} aria-label="رابط التتبع" placeholder="https://..." maxLength={500} className="text-[12px] h-8" dir="ltr" aria-invalid={urlInvalid} />
       {urlInvalid && <p className="text-[11px] text-right" style={{ color: '#EF4444' }}>يجب أن يبدأ الرابط بـ https://</p>}
       <div className="flex gap-2">
         <Button
